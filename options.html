@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fillup profile</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <h1 class="wordmark">Fillup</h1>
+      <p class="tag">Your details stay in this browser, encrypted. Fillup never submits a form and never sends anything anywhere.</p>
+      <nav id="nav" aria-label="Profile sections"></nav>
+    </aside>
+    <main>
+      <section id="gate" class="sheet" hidden>
+        <h2 id="gate-title"></h2>
+        <p id="gate-text" class="hint"></p>
+        <form id="gate-form">
+          <label>Passphrase <input id="pass1" type="password" autocomplete="off" required minlength="8"></label>
+          <label id="pass2-wrap">Repeat passphrase <input id="pass2" type="password" autocomplete="off" minlength="8"></label>
+          <label class="radio"><input id="show-pass" type="checkbox"> Show passphrase</label>
+          <p id="gate-error" class="error" role="alert"></p>
+          <div><button id="gate-go" class="primary" type="submit"></button></div>
+        </form>
+        <p id="gate-restore" class="hint">Have a backup file? <label class="link">Restore it<input id="gate-import" type="file" accept=".json,application/json" hidden></label></p>
+      </section>
+
+      <div id="app" hidden>
+        <div class="bar">
+          <p class="how">On any application page, click the Fillup icon or press <span class="keys"><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd></span></p>
+          <span id="saved" role="status"></span>
+          <button id="lock" type="button">Lock now</button>
+        </div>
+        <div id="sections" class="sheet"></div>
+      </div>
+    </main>
+  </div>
+  <script src="lib/vault.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

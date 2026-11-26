@@ -1,0 +1,296 @@
+// Fillup rules: pure logic, no DOM and no network.
+// Decides which saved detail a form field is asking for, and which option of a
+// dropdown or radio group matches a saved answer.
+(function () {
+  if (globalThis.FillupRules) return;
+
+  function norm(s) {
+    return String(s == null ? '' : s)
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .replace(/[_\-\/]+/g, ' ')
+      .replace(/[^a-z0-9+#.' ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Browser-standard autocomplete tokens.
+  const AC = {
+    'given-name': 'firstName', 'additional-name': 'middleName', 'family-name': 'lastName',
+    'name': 'fullName', 'email': 'email', 'tel': 'phone', 'tel-national': 'phone',
+    'address-line1': 'address1', 'street-address': 'address1', 'address-line2': 'address2',
+    'address-level2': 'city', 'address-level1': 'province', 'postal-code': 'postalCode',
+    'country': 'country', 'country-name': 'country', 'url': 'website',
+  };
+
+  const WORKAUTH = /(authori[sz]ed|entitled|eligible|permitted|allowed|right|permission|able) to (legally )?work|work authori[sz]ation|work permit|legally work|eligib\w* to work|legal right to work/;
+
+  // long: the rule is a question, so long labels are fine. Other rules only
+  // accept short labels, so an essay question mentioning "skills" is not mistaken
+  // for the skills field.
+  const GLOBAL = [
+    // Questions come first, so "right to work in this country" is not read as the country field.
+    { key: 'sponsorship', re: /sponsor/, long: true },
+    { key: 'workAuth', re: WORKAUTH, long: true },
+    { key: 'pronouns', re: /pronoun/, long: true },
+    { key: 'gender', re: /gender|\bsex\b/, not: /transgender|orientation/, long: true },
+    { key: 'race', re: /\brace\b|ethnic|visible minorit|racial/, long: true },
+    { key: 'veteran', re: /veteran|military/, long: true },
+    { key: 'disability', re: /disab/, long: true },
+    { key: 'over18', re: /18 years|over 18|at least 18|age of majority|legal age|18 or older|18 or over|18\+/, long: true },
+    { key: 'relocate', re: /relocat/, long: true },
+    { key: 'startDate', re: /(available|earliest|when can you|when could you|able) .*start|start date|availability date|date available/, long: true },
+    { key: 'salary', re: /salary|compensation|expected pay|desired pay|pay expectation/, long: true },
+    { key: 'noticePeriod', re: /notice period/, long: true },
+    { key: 'hearAbout', re: /how did you (hear|find|learn)|where did you (hear|find|learn)|referral source|source of application/, long: true },
+    { key: 'previousEmployee', re: /(previously|formerly|ever) (been )?(worked|employed|work)|former employee|current or former|worked (for|at|with) .* before/, long: true },
+    { key: 'firstName', re: /first name|given name|\bfname\b|forename/, not: /last/ },
+    { key: 'middleName', re: /middle (name|initial)/ },
+    { key: 'lastName', re: /last name|family name|surname|\blname\b/ },
+    { key: 'preferredName', re: /preferred (first )?name|nickname|known as/ },
+    { key: 'fullName', re: /^(full |legal |your |candidate |applicant )?name$|full name|legal name|your name/, not: /company|employer|school|user|file|emergency|reference|manager|recruit|referr/ },
+    { key: 'email', re: /e ?mail/ },
+    { key: 'phone', re: /phone|mobile|telephone|\bcell\b/, not: /extension|\bext\b|code|type|device/ },
+    { key: 'address2', re: /address (line )?2|apartment|\bapt\b|suite|\bunit\b/ },
+    { key: 'address1', re: /address( line)?( 1)?$|street address|^address|mailing address|home address/, not: /e ?mail|web|\bip\b/ },
+    { key: 'city', re: /\bcity\b|\btown\b|municipality/ },
+    { key: 'postalCode', re: /postal|\bzip\b|post ?code/ },
+    { key: 'province', re: /province|\bstate\b|territory|\bregion\b/, not: /country|united states/ },
+    { key: 'country', re: /country/, not: /code|phone/ },
+    { key: 'linkedin', re: /linked ?in/ },
+    { key: 'github', re: /git ?hub/ },
+    { key: 'website', re: /portfolio|web ?site|personal site|personal url|\burl\b/ },
+    { key: 'eduSchool', re: /school|university|college|institution/, list: true },
+    { key: 'eduDegree', re: /degree|qualification|level of education/, list: true },
+    { key: 'eduField', re: /field of study|\bmajor\b|discipline|area of study/, list: true },
+    { key: 'eduGpa', re: /\bgpa\b|grade point/, list: true },
+    { key: 'eduEnd', re: /graduation date|date of graduation|expected graduation/, list: true },
+    { key: 'expCompany', re: /(current|most recent|present) (company|employer)/, first: true },
+    { key: 'expTitle', re: /(current|most recent|present) (job )?(title|position|role)/, first: true },
+    { key: 'skills', re: /\bskills?\b/ },
+  ];
+
+  // Rules that apply only inside an "Education" or "Experience" block of a form.
+  const SECTION = {
+    education: [
+      { key: 'eduSchool', re: /school|university|college|institution/ },
+      { key: 'eduDegree', re: /degree|qualification|level of education/ },
+      { key: 'eduField', re: /field of study|\bmajor\b|discipline|area of study|program|speciali[sz]ation/ },
+      { key: 'eduGpa', re: /\bgpa\b|grade point|overall result|\bgrade\b/ },
+      { key: 'eduStart', re: /\bstart\b|^from$|from date|began/ },
+      { key: 'eduEnd', re: /\bend\b|^to$|to date|graduat|complet/ },
+    ],
+    experience: [
+      { key: 'expDescription', re: /description|responsibilit|duties|summary|achievement/ },
+      { key: 'expTitle', re: /title|position|\brole\b/ },
+      { key: 'expCompany', re: /company|employer|organi[sz]ation/ },
+      { key: 'expLocation', re: /location|\bcity\b/ },
+      { key: 'expStart', re: /\bstart\b|^from$|from date/ },
+      { key: 'expEnd', re: /\bend\b|^to$|to date/ },
+    ],
+  };
+
+  const LIST_KEYS = new Set(['eduSchool', 'eduDegree', 'eduField', 'eduGpa', 'eduStart', 'eduEnd',
+    'expCompany', 'expTitle', 'expLocation', 'expStart', 'expEnd', 'expDescription']);
+  const DATE_KEYS = new Set(['eduStart', 'eduEnd', 'expStart', 'expEnd', 'startDate']);
+  // Answers with legal weight, and joined lists, are always put in the "Check" list.
+  const CHECK_KEYS = new Set(['workAuth', 'sponsorship', 'over18', 'relocate', 'previousEmployee',
+    'veteran', 'disability', 'skills', 'salary']);
+
+  const FRIENDLY = {
+    firstName: 'first name', middleName: 'middle name', lastName: 'last name', fullName: 'name',
+    preferredName: 'preferred name', email: 'email', phone: 'phone', address1: 'address',
+    address2: 'address line 2', city: 'city', province: 'province / state', postalCode: 'postal code',
+    country: 'country', linkedin: 'LinkedIn', github: 'GitHub', website: 'website',
+    workAuth: 'work authorization', sponsorship: 'sponsorship', gender: 'gender', pronouns: 'pronouns',
+    race: 'race / ethnicity', veteran: 'veteran status', disability: 'disability', over18: '18 or older',
+    relocate: 'relocation', startDate: 'start date', salary: 'salary expectation',
+    noticePeriod: 'notice period', hearAbout: 'how you heard about the job',
+    previousEmployee: 'previous employee', skills: 'skills',
+    eduSchool: 'school', eduDegree: 'degree', eduField: 'field of study', eduGpa: 'GPA',
+    eduStart: 'education start date', eduEnd: 'education end date',
+    expCompany: 'company', expTitle: 'job title', expLocation: 'job location',
+    expStart: 'job start date', expEnd: 'job end date', expDescription: 'job description',
+  };
+
+  function fits(rule, text, isLabel) {
+    if (!rule.re.test(text)) return false;
+    if (rule.not && rule.not.test(text)) return false;
+    if (isLabel && !rule.long && text.length > 60) return false;
+    return true;
+  }
+
+  // d = { label, attr, ac: [tokens], type, section }, label and attr already normalised.
+  function matchKey(d) {
+    for (const t of d.ac || []) if (AC[t]) return { key: AC[t] };
+    for (const [text, isLabel] of [[d.label, true], [d.attr, false]]) {
+      if (!text) continue;
+      // "Are you authorized to work without sponsorship?" needs a human: a
+      // keyword rule cannot tell which way round the answer goes.
+      if (WORKAUTH.test(text) && /sponsor/.test(text)) return { ambiguous: true };
+      for (const r of (d.section && SECTION[d.section]) || []) if (fits(r, text, isLabel)) return { key: r.key };
+      for (const r of GLOBAL) if (fits(r, text, isLabel)) return { key: r.key, first: !!r.first };
+    }
+    if (d.type === 'email') return { key: 'email' };
+    if (d.type === 'tel') return { key: 'phone' };
+    return null;
+  }
+
+  const EDU = { eduSchool: 'school', eduDegree: 'degree', eduField: 'field', eduGpa: 'gpa', eduStart: 'start', eduEnd: 'end' };
+  const EXP = { expCompany: 'company', expTitle: 'title', expLocation: 'location', expStart: 'start', expEnd: 'end', expDescription: 'description' };
+
+  function valueFor(P, key, idx) {
+    const p = P.personal || {};
+    if (key === 'fullName') return [p.firstName, p.lastName].filter(Boolean).join(' ');
+    if (key in EDU) return ((P.education || [])[idx || 0] || {})[EDU[key]] || '';
+    if (key in EXP) return ((P.experience || [])[idx || 0] || {})[EXP[key]] || '';
+    if (key === 'skills') return (P.skills || []).join(', ');
+    if (key in p) return p[key] || '';
+    if (P.links && key in P.links) return P.links[key] || '';
+    if (P.common && key in P.common) return P.common[key] || '';
+    return '';
+  }
+
+  const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+    'september', 'october', 'november', 'december'];
+
+  // Saved dates are YYYY-MM or YYYY-MM-DD. Returns the strings to try, best first.
+  function dateCandidates(v, f) {
+    const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(String(v));
+    if (!m) return [String(v)];
+    const [, y, mo, d] = m;
+    const day = d || '01';
+    if (f.type === 'date') return [`${y}-${mo}-${day}`];
+    if (f.type === 'month') return [`${y}-${mo}`];
+    const lab = (f.label || '') + ' ' + (f.attr || '');
+    const wantsYear = /\byear\b|\byyyy\b/.test(lab), wantsMonth = /\bmonth\b|\bmm\b/.test(lab);
+    if (wantsYear && !wantsMonth) return [y];
+    if (wantsMonth && !wantsYear) {
+      const name = MONTHS[+mo - 1];
+      return [mo, String(+mo), name, name.slice(0, 3)];
+    }
+    const ph = String(f.placeholder || '').toLowerCase().replace(/\s/g, '');
+    if (ph === 'yyyy-mm-dd') return [`${y}-${mo}-${day}`];
+    if (ph === 'mm/dd/yyyy') return [`${mo}/${day}/${y}`];
+    if (ph === 'dd/mm/yyyy') return [`${day}/${mo}/${y}`];
+    if (ph === 'yyyy/mm/dd') return [`${y}/${mo}/${day}`];
+    if (ph === 'mm/yyyy') return [`${mo}/${y}`];
+    if (ph === 'yyyy-mm') return [`${y}-${mo}`];
+    if (ph === 'yyyy') return [y];
+    // Default first, then other common layouts to fall back on if the form rejects it.
+    const first = d ? `${y}-${mo}-${d}` : `${mo}/${y}`;
+    return [...new Set([first, `${mo}/${y}`, `${y}-${mo}`, `${mo}/${day}/${y}`, `${y}-${mo}-${day}`])];
+  }
+
+  // Phone layouts to try, best first. With a separate country-code field the
+  // number goes in without its +code.
+  function phoneCandidates(value, separateCode) {
+    const raw = String(value).trim();
+    const digits = raw.replace(/\D/g, '');
+    let nat = digits;
+    if (digits.length === 11 && digits[0] === '1') nat = digits.slice(1);
+    else if (digits.length > 10) nat = digits.slice(-10);
+    const ten = nat.length === 10;
+    const pretty = ten ? `(${nat.slice(0, 3)}) ${nat.slice(3, 6)}-${nat.slice(6)}` : nat;
+    const dashed = ten ? `${nat.slice(0, 3)}-${nat.slice(3, 6)}-${nat.slice(6)}` : nat;
+    const list = separateCode ? [pretty, nat, dashed] : [raw, pretty, nat, dashed];
+    return [...new Set(list.filter(Boolean))];
+  }
+
+  const DECLINE = /prefer not|decline|do not wish|don't wish|don t wish|choose not|not to (say|disclose|answer|identify|specify|self identify)|rather not|no answer/;
+  const NEG = /\b(not|no|never|don't|don t|do not|none)\b/;
+  const SYN = [
+    ['male', 'man', 'm'], ['female', 'woman', 'f'], ['non binary', 'nonbinary', 'non conforming', 'gender non conforming'],
+    ['canada', 'ca', 'can'], ['united states', 'usa', 'us', 'u.s.', 'u.s.a.', 'united states of america'],
+    ['united kingdom', 'uk', 'gb', 'great britain'], ['india', 'in', 'ind'],
+    ['alberta', 'ab'], ['british columbia', 'bc'], ['manitoba', 'mb'], ['new brunswick', 'nb'],
+    ['newfoundland and labrador', 'nl', 'newfoundland'], ['nova scotia', 'ns'], ['ontario', 'on'],
+    ['prince edward island', 'pe', 'pei'], ['quebec', 'qc'], ['saskatchewan', 'sk'],
+    ['northwest territories', 'nt'], ['nunavut', 'nu'], ['yukon', 'yt'],
+    ['bachelor', "bachelor's", 'bachelors', "bachelor's degree", 'bachelors degree', 'bachelor degree', 'undergraduate',
+      'bachelor of engineering', 'bachelor of science', 'bachelor of arts', 'bachelor of technology', 'bachelor of commerce',
+      'b.eng', 'b.e.', 'b.sc', 'bsc', 'b.tech', 'btech', 'b.a.', 'ba', 'bs', 'be'],
+    ['master', "master's", 'masters', "master's degree", 'masters degree', 'master degree', 'graduate degree',
+      'master of science', 'master of engineering', 'master of arts', 'master of applied science', 'master of technology',
+      'm.sc', 'msc', 'm.s.', 'ms', 'm.eng', 'meng', 'm.a.', 'ma', 'm.tech', 'mtech'],
+  ];
+  const STOP = new Set(['i', 'a', 'an', 'am', 'the', 'of', 'or', 'to', 'and', 'in', 'my']);
+
+  const tokens = (s) => s.split(' ').filter((t) => t && !STOP.has(t));
+  function jaccard(a, b) {
+    const A = new Set(tokens(a)), B = new Set(tokens(b));
+    if (!A.size || !B.size) return 0;
+    let inter = 0;
+    for (const t of A) if (B.has(t)) inter++;
+    return inter / (A.size + B.size - inter);
+  }
+  function hasPhrase(a, b) {
+    if (b.length < 2) return false;
+    return (' ' + a + ' ').includes(' ' + b + ' ');
+  }
+
+  // Returns { index, sure } for the option matching a saved answer, or null.
+  function matchOption(value, options) {
+    const v = norm(value);
+    if (!v) return null;
+    const opts = options.map(norm);
+    const idxs = (fn) => opts.map((o, i) => (o && fn(o) ? i : -1)).filter((i) => i >= 0);
+
+    const exact = opts.indexOf(v);
+    if (exact >= 0) return { index: exact, sure: true };
+
+    const isYes = /^(yes|y|true)$/.test(v), isNo = /^(no|n|false)$/.test(v);
+    if (isYes || isNo) {
+      const w = isYes ? 'yes' : 'no';
+      const lead = idxs((o) => o === w || o.startsWith(w + ' '));
+      if (lead.length === 1) return { index: lead[0], sure: true };
+      if (lead.length > 1) return null;
+      const cand = idxs((o) => !DECLINE.test(o) && (isNo ? NEG.test(o) : !NEG.test(o)));
+      return cand.length === 1 ? { index: cand[0], sure: false } : null;
+    }
+
+    if (DECLINE.test(v)) {
+      const c = idxs((o) => DECLINE.test(o));
+      return c.length ? { index: c[0], sure: c.length === 1 } : null;
+    }
+
+    for (const g of SYN) {
+      if (!g.includes(v)) continue;
+      const c = idxs((o) => g.includes(o));
+      if (c.length === 1) return { index: c[0], sure: true };
+    }
+
+    const c = idxs((o) => hasPhrase(o, v) || hasPhrase(v, o));
+    if (c.length === 1) return { index: c[0], sure: true };
+
+    let best = -1, score = 0;
+    opts.forEach((o, i) => {
+      const s = o ? jaccard(o, v) : 0;
+      if (s > score) { score = s; best = i; }
+    });
+    return score >= 0.5 ? { index: best, sure: false } : null;
+  }
+
+  // Answers the person saved from earlier forms. Exact label match, or nearly the same wording.
+  function matchCustom(label, custom) {
+    const l = norm(label);
+    if (l.length < 3 || !custom || !custom.length) return null;
+    let near = null;
+    for (const c of custom) {
+      const q = norm(c.q);
+      if (!q || !c.a) continue;
+      if (q === l) return { a: c.a, exact: true };
+      if (!near && jaccard(q, l) >= 0.8) near = { a: c.a, exact: false };
+    }
+    return near;
+  }
+
+  const api = {
+    norm, matchKey, matchOption, matchCustom, valueFor, dateCandidates, phoneCandidates,
+    LIST_KEYS, DATE_KEYS, CHECK_KEYS,
+    friendly: (k) => FRIENDLY[k] || k,
+  };
+  globalThis.FillupRules = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();
