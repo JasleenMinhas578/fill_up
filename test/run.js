@@ -187,6 +187,19 @@ let dbg = null;
       x.addEventListener('click', (e) => { g.textContent = e.target.textContent; x.hidden = true; });</script>`);
   await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq(await page.textContent('#g'), 'Female');
+  // a search box that lists matches as you type: the matching item is picked, not just typed
+  await page.setContent(`<label for="cy">City</label><input id="cy" role="combobox" aria-controls="cyl" aria-autocomplete="list">
+    <ul role="listbox" id="cyl" hidden></ul>
+    <script>const c = document.getElementById('cy'), l = document.getElementById('cyl');
+      c.addEventListener('input', () => {
+        l.replaceChildren(...["St. John's, NL", 'Toronto, ON'].filter((t) => t.toLowerCase().startsWith(c.value.toLowerCase().slice(0, 3)))
+          .map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+        l.querySelectorAll('li').forEach((li) => li.setAttribute('role', 'option'));
+        l.hidden = !c.value;
+      });
+      l.addEventListener('click', (e) => { c.value = e.target.textContent; l.hidden = true; });</script>`);
+  const cyRep = await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq([await val('cy'), cyRep.items[0].detail], ["St. John's, NL", "St. John's, NL"]);
 
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });

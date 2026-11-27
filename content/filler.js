@@ -244,6 +244,17 @@
   // Dropdowns built from buttons and lists: open it, find the matching choice, pick it.
   async function pickFromList(el, value, key) {
     if (!safeClick(el)) return { why: 'Could not use this dropdown: choose it yourself' };
+    const res = await chooseOption(el, value, key);
+    if (res.left) {
+      await sleep(120);
+      if (res.left.isConnected && visible(res.left)) safeClick(el);   // still open: click it shut
+    }
+    return res;
+  }
+
+  // The list el opened (by a click, or by typing into a search box): click the
+  // choice that matches value.
+  async function chooseOption(el, value, key) {
     let opts = [];
     for (let i = 0; i < 12 && !opts.length; i++) {
       await sleep(120);
@@ -259,13 +270,11 @@
     const mo = R.matchAnswer(value, texts, key);
     if (!mo) {
       close();
-      await sleep(120);
-      if (opts[0].isConnected && visible(opts[0])) safeClick(el);
-      return { why: `No option matches "${value}"` };
+      return { why: `No option matches "${value}"`, left: opts[0] };
     }
     safeClick(opts[mo.index]);
     await sleep(200);
-    const confirmed = el.isConnected && R.norm(labelText(el)).includes(R.norm(texts[mo.index]));
+    const confirmed = el.isConnected && R.norm(el.tagName === 'INPUT' ? el.value : labelText(el)).includes(R.norm(texts[mo.index]));
     return { ok: true, text: texts[mo.index], sure: mo.sure, confirmed };
   }
 
@@ -523,10 +532,12 @@
       st.undo.push({ kind: 'value', el, prev: el.value });
       setValue(el, value);
       const searchBox = el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-autocomplete') || el.hasAttribute('list');
-      const status = d.sure && !searchBox ? 'filled' : 'check';
+      // A search box that lists matches as you type: pick the matching one.
+      const pick = el.getAttribute('role') === 'combobox' ? await chooseOption(el, value, d.key) : {};
+      const status = d.sure && (!searchBox || (pick.ok && pick.sure && pick.confirmed)) ? 'filled' : 'check';
       mark(el, status);
       stamp(el, status);
-      const item = add(el, 'text', rawLabel || el.name, status, searchBox ? value + ' (pick the matching item from its list)' : value);
+      const item = add(el, 'text', rawLabel || el.name, status, pick.ok ? pick.text : searchBox ? value + ' (pick the matching item from its list)' : value);
       watch.push({ el, item });
       if (cands.length > 1) retry.push({ el, item, cands, i: 0 });
     }
