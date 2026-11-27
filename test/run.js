@@ -228,11 +228,20 @@ let dbg = null;
     const changed = await Vault.changePassphrase('correct horse', 'new passphrase 1');
     const after = (await Vault.getProfile()).personal.firstName;
     const res = await Vault.getResume((await Vault.getProfile()).defaultResumeId);
-    await Vault.importBackup(backup);
+    // a wrong passphrase or a changed record leaves the current vault as it is
+    const wrong = await Vault.importBackup(backup, 'not the one').catch((e) => e.message);
+    const tampered = JSON.parse(JSON.stringify(backup));
+    const ct = tampered.records.profile.ct;
+    tampered.records.profile.ct = (ct[0] === 'A' ? 'B' : 'A') + ct.slice(1);
+    const bad = await Vault.importBackup(tampered, 'correct horse').catch((e) => e.message);
+    const untouched = (await Vault.status()).unlocked && (await Vault.getProfile()).personal.firstName;
+    await Vault.importBackup(backup, 'correct horse');
     const oldWorks = await Vault.unlock('correct horse');
-    return { changed, after, resName: res.name, oldWorks, restored: (await Vault.getProfile()).personal.firstName };
+    const p = await Vault.getProfile();
+    return { changed, after, resName: res.name, wrong, bad, untouched, oldWorks, restored: p.personal.firstName, resume: (await Vault.getResume(p.defaultResumeId)).name };
   });
-  eq(round, { changed: true, after: 'Asha', resName: 'cv.pdf', oldWorks: true, restored: 'Asha' });
+  eq(round, { changed: true, after: 'Asha', resName: 'cv.pdf', wrong: 'That passphrase does not open this backup.',
+    bad: 'This backup is damaged or has been changed.', untouched: 'Asha', oldWorks: true, restored: 'Asha', resume: 'cv.pdf' });
   // "don't ask again": the vault stays open after the session key is gone, until it is locked
   const stay = await op.evaluate(async () => {
     await Vault.setStayUnlocked(true);
@@ -263,6 +272,24 @@ let dbg = null;
     return { fresh, after, restarted, idleRestart };
   });
   eq(auto, { fresh: true, after: false, restarted: true, idleRestart: false });
+
+  // restoring from the profile page asks for the backup's passphrase on the page itself
+  await op.reload(); await op.waitForSelector('#gate:not([hidden])');
+  await op.fill('#pass1', 'correct horse'); await op.click('#gate-go');
+  await op.waitForSelector('#app:not([hidden])');
+  const backupFile = await op.evaluate(async () => JSON.stringify(await Vault.exportBackup()));
+  op.once('dialog', (d) => d.accept());
+  await op.locator('#s-backup input[type=file]').first().setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backupFile) });
+  await op.fill('form.restore input[type=password]', 'wrong pass');
+  await op.click('form.restore button[type=submit]');
+  await op.waitForFunction(() => document.querySelector('form.restore .error').textContent.includes('does not open'));
+  ok(!(await op.locator('#app').isHidden()), 'a wrong backup passphrase changes nothing');
+  await op.fill('form.restore input[type=password]', 'correct horse');
+  await op.click('form.restore button[type=submit]');
+  await op.waitForSelector('#gate:not([hidden])');
+  await op.fill('#pass1', 'correct horse'); await op.click('#gate-go');
+  await op.waitForSelector('#app:not([hidden])');
+  eq(await first.inputValue(), 'Asha');
 
   eq(requests, [], 'no network requests');
   await browser.close();

@@ -177,15 +177,37 @@
     $('pass1').type = $('pass2').type = ev.target.checked ? 'text' : 'password';
   });
 
-  async function restore(file) {
-    try {
-      await Vault.importBackup(JSON.parse(await file.text()));
-      location.reload();
-    } catch (e) {
-      alert('Could not restore: ' + e.message);
-    }
+  // A backup opens only with the passphrase it was made with, so ask for it
+  // below the button that chose the file. Nothing is replaced until it checks out.
+  function restore(file, anchor) {
+    const pass = h('input', { type: 'password', autocomplete: 'off', required: true });
+    const err = h('p', { class: 'error', role: 'alert' });
+    const go = h('button', { type: 'submit', class: 'primary', text: 'Restore' });
+    const box = h('form', { class: 'restore' },
+      h('label', {}, `Passphrase of the backup ${file.name}`, pass), err,
+      h('div', { class: 'actions' }, go, h('button', { type: 'button', text: 'Cancel', onclick: () => box.remove() })));
+    box.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      go.disabled = true;
+      err.textContent = '';
+      try {
+        await Vault.importBackup(JSON.parse(await file.text()), pass.value);
+        location.reload();
+      } catch (e) {
+        err.textContent = 'Could not restore: ' + (e instanceof SyntaxError ? 'that is not a Fillup backup file.' : e.message);
+      } finally {
+        go.disabled = false;
+      }
+    });
+    document.querySelectorAll('form.restore').forEach((f) => f.remove());
+    anchor.after(box);
+    pass.focus();
   }
-  $('gate-import').addEventListener('change', (ev) => ev.target.files[0] && restore(ev.target.files[0]));
+  $('gate-import').addEventListener('change', (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (f) restore(f, $('gate-restore'));
+  });
 
   // ---------- saving ----------
 
@@ -606,7 +628,7 @@
     imp.addEventListener('change', () => {
       const f = imp.files[0];
       imp.value = '';
-      if (f && confirm('Restoring replaces everything saved in Fillup on this browser. Continue?')) restore(f);
+      if (f && confirm('Restoring replaces everything saved in Fillup on this browser. Continue?')) restore(f, imp.closest('.actions'));
     });
     // Plain (unencrypted) profile data, for loading details in bulk.
     const plain = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
