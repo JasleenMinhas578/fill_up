@@ -14,6 +14,7 @@
   <a href="https://github.com/JasleenMinhas578/fill_up/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/JasleenMinhas578/fill_up?style=flat&color=1f37a6"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/forks"><img alt="GitHub forks" src="https://img.shields.io/github/forks/JasleenMinhas578/fill_up?style=flat&color=1f37a6"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/issues"><img alt="Open issues" src="https://img.shields.io/github/issues/JasleenMinhas578/fill_up?style=flat&color=1f37a6"></a>
+  <a href="https://github.com/JasleenMinhas578/fill_up/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JasleenMinhas578/fill_up/total?color=1f37a6&label=downloads"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml/badge.svg"></a>
   <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f37a6">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-1f37a6"></a>
