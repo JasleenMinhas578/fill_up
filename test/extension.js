@@ -6,11 +6,15 @@ const assert = require('assert');
 const os = require('os');
 const fs = require('fs');
 const root = path.resolve(__dirname, '..');
+// Official Google Chrome (137 and later) no longer loads unpacked extensions from
+// the command line, so these tests use Playwright's own Chromium unless CHROME
+// names another browser. Install it once with: npx playwright install chromium
+const browser = () => (process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chromium' });
 
 async function fresh(file) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fillup-'));
   const ctx = await chromium.launchPersistentContext(dir, {
-    executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: false,
+    ...browser(), headless: false,
     args: ['--headless=new', '--no-sandbox', `--disable-extensions-except=${root}`, `--load-extension=${root}`],
   });
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 10000 });

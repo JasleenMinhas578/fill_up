@@ -179,7 +179,7 @@ node test/extension.js     # the real extension: profile from PDF and Word resum
 node test/screenshots.js   # the practice application end to end; also refreshes docs/images
 ```
 
-They need Node, Chrome and Playwright. Install Playwright globally (`npm install -g playwright`, then run with `NODE_PATH="$(npm root -g)"`) rather than inside this folder: Chrome refuses to load an extension folder whose `node_modules` contains files starting with `_`. Set `CHROME=/path/to/chrome` if Chrome is not at `/usr/bin/google-chrome`. The tests check every filled value, confirm the form was never submitted, and confirm no network request was made. They run on every push through GitHub Actions.
+They need Node and Playwright with its Chromium: `npm install -g playwright && playwright install chromium`, then run with `NODE_PATH="$(npm root -g)"`. Install Playwright globally rather than inside this folder: Chrome refuses to load an extension folder whose `node_modules` contains files starting with `_`. The tests use Playwright's Chromium because official Google Chrome no longer loads unpacked extensions from the command line; set `CHROME=/path/to/browser` to use another Chromium build. The tests check every filled value, confirm the form was never submitted, and confirm no network request was made. They run on every push through GitHub Actions.
 
 ### Releasing
 

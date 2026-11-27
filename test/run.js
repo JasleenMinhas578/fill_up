@@ -81,7 +81,7 @@ const resume = { name: 'asha.pdf', type: 'application/pdf', data: Buffer.from('%
 
 let dbg = null;
 (async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const browser = await chromium.launch(Object.assign(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chromium' }, { args: ['--no-sandbox'] }));
   const requests = [];
 
   // ---- fill a sample form ----
