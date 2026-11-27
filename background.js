@@ -110,8 +110,12 @@ async function fill(where) {
 // ---------- the optional local AI model ----------
 
 let opening = null;
+// The hidden AI page needs the "offscreen" permission, asked for only when the
+// person downloads the model on the profile page.
+const aiAllowed = () => chrome.permissions.contains({ permissions: ['offscreen'] });
 
 async function openAI() {
+  if (!(await aiAllowed())) throw new Error('Download the AI model first: open your profile page, then the AI model section.');
   const pages = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (pages.length) return;
   if (!opening) {
@@ -147,7 +151,7 @@ const panelSay = (where, text) => pageCall(where, 0, 'panel.say', [text]).catch(
 // put in "to check". Skipped quietly unless the model is already downloaded.
 async function aiPass(where, report, profile) {
   const unknown = report.items.filter((i) => i.status === 'none' && i.detail === 'Fillup does not know this question yet').slice(0, 20);
-  if (!unknown.length) return;
+  if (!unknown.length || !(await aiAllowed())) return;
   const choices = FillupRules.aiChoices(profile);
   if (!choices.length) return;
   const st = await askAI('status');
@@ -185,7 +189,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
     openAI().then(() => send({ ok: true }), (e) => send({ ok: false, error: String(e && e.message ? e.message : e) }));
     return true;
   }
-  if (msg.type === 'fillup-ai-event' && msg.event === 'idle') chrome.offscreen.closeDocument().catch(() => {});
+  if (msg.type === 'fillup-ai-event' && msg.event === 'idle' && chrome.offscreen) chrome.offscreen.closeDocument().catch(() => {});
 });
 
 // ---------- the report panel's buttons ----------
@@ -217,6 +221,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
         return out;
       }
       case 'draft': {
+        if (!(await aiAllowed())) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };
         const st = await askAI('status');
         if (!st.supported) return { ok: false, why: st.reason };
         if (!st.downloaded) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };

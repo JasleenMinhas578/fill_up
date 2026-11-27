@@ -30,7 +30,7 @@ The encryption key is kept in memory until the browser closes. If you turn on "D
 |---|---|
 | `activeTab`, `scripting` | To read and fill the form on the tab where you click the Fillup icon, and only then |
 | `storage` | To keep your encrypted profile and settings in your browser |
-| `offscreen` | To run the optional AI model in a hidden page on your computer |
+| `offscreen` (optional) | To run the optional AI model in a hidden page on your computer. Asked for only when you download the model, and given back when you delete it |
 
 ## Deleting your data
 

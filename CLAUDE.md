@@ -3,7 +3,7 @@
 Chrome MV3 extension that fills job applications from a profile encrypted in the browser. It never submits. Plain JavaScript with no build step, no package.json and no bundler.
 
 ## Layout
-- `manifest.json`: permissions are activeTab, scripting, storage and offscreen. No host permissions and no declared content scripts.
+- `manifest.json`: permissions are activeTab, scripting and storage; offscreen is optional, requested when the AI model is downloaded. No host permissions and no declared content scripts.
 - `background.js`: service worker. Injects `content/*` into the active tab on click or Alt+Shift+F, and routes messages.
 - `content/rules.js` (field matching, also `require`d by Node tests), `content/filler.js` (fills the page), `content/panel.js` (report panel in a closed shadow root).
 - `lib/vault.js`: IndexedDB store, AES-GCM with a PBKDF2 key. The key lives in `chrome.storage.session`.

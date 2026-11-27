@@ -57,13 +57,17 @@ async function fresh(file) {
   await t.page.screenshot({ path: path.join(root, 'test', 'shot-draft.png') });
   await t.page.click('.notice button');
   assert.strictEqual(await t.page.locator('.notice').count(), 0);
-  // the profile page reaches the model through the hidden AI page
+  // The hidden AI page needs the optional "offscreen" permission, asked for only on download.
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.deepStrictEqual([manifest.permissions.includes('offscreen'), manifest.optional_permissions], [false, ['offscreen']]);
+  const sw = t.ctx.serviceWorkers()[0];
+  const offscreenPages = () => sw.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length);
+  assert.strictEqual(await sw.evaluate(() => chrome.permissions.contains({ permissions: ['offscreen'] })), false);
   const ai = await t.page.evaluate(() => FillupAI.status());
-  assert.deepStrictEqual([ai.ok, typeof ai.supported, ai.downloaded, ai.loaded], [true, 'boolean', false, false]);
-  const pages = t.ctx.backgroundPages().length + (await (t.ctx.serviceWorkers()[0]).evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length));
-  assert.ok(pages >= 1, 'hidden AI page is open');
+  assert.deepStrictEqual([ai.ok, ai.downloaded, ai.loaded], [true, false, false]);
   await t.page.waitForTimeout(500);
-  assert.ok(/downloaded|could not|WebGPU|graphics/i.test(await t.page.textContent('#s-ai p[role=status]')), 'AI status shown');
+  assert.ok(/not downloaded/i.test(await t.page.textContent('#s-ai p[role=status]')), 'AI status shown');
+  assert.ok(!(await t.page.locator('#s-ai button.primary').isHidden()), 'the download button is offered');
   assert.deepStrictEqual([t.errors, t.outside], [[], []], 'no page errors and no outside requests');
 
   // "Remember my answers" saves only question and answer pairs that pass the profile's checks.
@@ -77,6 +81,14 @@ async function fresh(file) {
   });
   assert.deepStrictEqual(learned, { ok: true, saved: 1 });
   assert.deepStrictEqual((await t.page.evaluate(() => Vault.getProfile())).custom, [{ q: 'Favourite tool', a: 'Vim' }]);
+  // a fill works without the AI permission, skips the AI quietly and never opens the AI page
+  await pr.reload();
+  await pr.waitForSelector('#practice-fill:not([hidden])');
+  await pr.click('#practice-fill');
+  await pr.waitForSelector('div[data-fillup-panel]');
+  assert.ok((await pr.inputValue('#fn')).length > 0, 'the practice form was filled');
+  await pr.waitForTimeout(1000);
+  assert.strictEqual(await offscreenPages(), 0, 'no AI page without the permission');
   await t.ctx.close();
 
   t = await fresh('sample-resume.docx');

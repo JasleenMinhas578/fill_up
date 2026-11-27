@@ -437,10 +437,12 @@
     };
 
     get.addEventListener('click', async () => {
+      const allowed = FillupAI.allow().catch(() => false);
       get.disabled = true;
       bar.hidden = false;
       detail.textContent = 'Starting the download…';
       try {
+        if (!(await allowed)) throw new Error('Chrome did not allow Fillup to start the AI page.');
         await (await ai()).load((p, text) => { bar.value = p || 0; detail.textContent = text || ''; });
         detail.textContent = 'Download finished.';
       } catch (e) {
@@ -501,6 +503,7 @@
       const source = profile.experience.map((e) => [e.title, e.company, e.description].filter(Boolean).join('\n'))
         .concat(profile.education.map((e) => [e.degree, e.field].filter(Boolean).join(' in '))).filter(Boolean).join('\n\n');
       if (source.length < 40) { msg.textContent = 'Add your experience first: the suggestions are drawn from it.'; return; }
+      const allowed = FillupAI.allow().catch(() => false);
       if (!aiState) await aiRefresh();
       if (!aiState.supported) { msg.textContent = aiState.reason; return; }
       // First use: the model is fetched once. This is Fillup's only download, so it asks first.
@@ -511,6 +514,7 @@
       msg.textContent = firstTime ? 'Downloading the AI model. This happens only once…'
         : 'Reading your experience on this computer. Loading the model can take a minute…';
       try {
+        if (!(await allowed)) throw new Error('Chrome did not allow Fillup to start the AI page.');
         const AIm = await ai();
         await AIm.load((p, text) => {
           msg.textContent = (firstTime ? `Downloading the AI model: ${Math.round((p || 0) * 100)}%. ` : 'Loading the model… ') + (text || '');
