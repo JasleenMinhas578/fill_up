@@ -154,7 +154,7 @@ const panelSay = (where, text) => pageCall(where, 0, 'panel.say', [text]).catch(
 // which names the saved detail that answers each one. Its answers are always
 // put in "to check". Skipped quietly unless the model is already downloaded.
 async function aiPass(where, report, profile) {
-  const unknown = report.items.filter((i) => i.status === 'none' && i.detail === 'Fillup does not know this question yet').slice(0, 20);
+  const unknown = report.items.filter((i) => i.status === 'none' && i.unknown).slice(0, 20);
   if (!unknown.length || !(await aiReady())) return;
   const choices = FillupRules.aiChoices(profile);
   if (!choices.length) return;

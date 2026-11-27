@@ -329,6 +329,7 @@
       // Open questions get a bigger answer box, and the AI can draft them.
       if (el.tagName === 'TEXTAREA' || (/\b(why|describe|tell us|explain|how would|what makes)\b/i.test(label || '') && String(label).length > 40)) item.long = true;
       if (status === 'none' && lastKey) item.key = lastKey;
+      if (status === 'none' && lastUnknown) item.unknown = true;   // for the AI pass
       // Choices the person can pick from in the panel, for lists and radio groups.
       if (extra && extra.optLabels) item.opts = extra.optLabels.map((o) => cut(clean(o), 60)).slice(0, 80);
       else if (el.tagName === 'SELECT') item.opts = [...el.options].map((o) => cut(clean(o.textContent), 60)).filter((o) => o && !EMPTY_CHOICE.test(o)).slice(0, 80);
@@ -338,12 +339,14 @@
 
     let cat = '';   // the kind of information the field being handled belongs to
     let lastKey = '';   // for an empty field, the profile detail it asked for
+    let lastUnknown = false;   // the rules did not recognise the field's question
 
     // Which saved answer does this field want? Returns { value, sure } or { reason }.
     function decide(desc) {
       const d = decideInner(desc);
       cat = d.reason ? '' : (d.cat || R.category(d.key, d.idx));
       lastKey = d.reason && d.key && !d.idx ? d.key : '';
+      lastUnknown = !!d.unknown;
       return d;
     }
     function decideInner(desc) {
@@ -361,7 +364,7 @@
         return { value: v, key: m.key, idx, sure: !R.CHECK_KEYS.has(m.key) };
       }
       if (cx) return { value: cx.a, sure: false };
-      return { reason: desc.rawLabel ? 'Fillup does not know this question yet' : 'No label found for this field' };
+      return desc.rawLabel ? { reason: 'Fillup does not know this question yet', unknown: true } : { reason: 'No label found for this field' };
     }
 
     function describe(el, rawLabel) {
@@ -373,6 +376,7 @@
     for (const el of fields) {
       cat = '';
       lastKey = '';
+      lastUnknown = false;
       const tag = el.tagName;
       const type = (el.getAttribute('type') || el.type || '').toLowerCase();
       const native = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';

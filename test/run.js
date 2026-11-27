@@ -138,6 +138,10 @@ let dbg = null;
   eq(rep.already, 2);
   ok(/1 more job saved\. Click "\+ Add another job"/.test(rep.items.find((i) => i.kind === 'hint').detail), 'add-another hint');
   eq(item(/Role Description/).long, true);
+  // questions the rules did not recognise carry a flag for the AI pass, and nothing else does
+  const unknownQs = rep.items.filter((i) => i.unknown).map((i) => i.label);
+  eq([unknownQs.includes('Favourite programming language'), item(/without sponsorship/).unknown], [true, undefined]);
+  eq(unknownQs, rep.items.filter((i) => i.detail === 'Fillup does not know this question yet').map((i) => i.label));
   eq([item(/^First Name/).cat, item(/^Phone number/).cat, item(/School or University/).cat, item(/^Job Title/).cat, item(/legally entitled/).cat, item(/^Gender$/).cat, item(/Project link/).cat, item(/Resume\/CV/).cat],
     ['About you', 'Contact and address', 'Education', 'Work experience', 'Application questions', 'Voluntary disclosures', 'Links', 'Documents']);
   await page.screenshot({ path: path.join(root, 'test/shot-form.png') });
