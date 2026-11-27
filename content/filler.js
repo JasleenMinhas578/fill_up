@@ -243,8 +243,9 @@
 
   // Dropdowns built from buttons and lists: open it, find the matching choice, pick it.
   async function pickFromList(el, value, key) {
+    const before = shownOptions();
     if (!safeClick(el)) return { why: 'Could not use this dropdown: choose it yourself' };
-    const res = await chooseOption(el, value, key);
+    const res = await chooseOption(el, value, key, before);
     if (res.left) {
       await sleep(120);
       if (res.left.isConnected && visible(res.left)) safeClick(el);   // still open: click it shut
@@ -252,15 +253,19 @@
     return res;
   }
 
+  // Choices on screen now. A list that does not say which dropdown it belongs to
+  // counts only if it appeared after the dropdown was used.
+  const shownOptions = () => new Set(deepAll('[role="option"]').filter(visible));
+
   // The list el opened (by a click, or by typing into a search box): click the
-  // choice that matches value.
-  async function chooseOption(el, value, key) {
+  // choice that matches value. before: shownOptions() from just before el was used.
+  async function chooseOption(el, value, key, before) {
     let opts = [];
     for (let i = 0; i < 12 && !opts.length; i++) {
       await sleep(120);
       const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
       const box = id && byId(el, id);
-      opts = (box ? [...box.querySelectorAll('[role="option"]')] : deepAll('[role="option"]')).filter(visible);
+      opts = (box ? [...box.querySelectorAll('[role="option"]')] : deepAll('[role="option"]').filter((o) => !before.has(o))).filter(visible);
     }
     const close = () => {
       for (const t of [document.activeElement, el]) if (t) t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -534,10 +539,11 @@
       else if (R.DATE_KEYS.has(d.key)) cands = R.dateCandidates(d.value, Object.assign({ placeholder: el.getAttribute('placeholder') }, desc));
       const value = cands[0];
       st.undo.push({ kind: 'value', el, prev: el.value });
+      const before = el.getAttribute('role') === 'combobox' ? shownOptions() : null;
       setValue(el, value);
       const searchBox = el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-autocomplete') || el.hasAttribute('list');
       // A search box that lists matches as you type: pick the matching one.
-      const pick = el.getAttribute('role') === 'combobox' ? await chooseOption(el, value, d.key) : {};
+      const pick = el.getAttribute('role') === 'combobox' ? await chooseOption(el, value, d.key, before) : {};
       const status = d.sure && (!searchBox || (pick.ok && pick.sure && pick.confirmed)) ? 'filled' : 'check';
       mark(el, status);
       stamp(el, status);

@@ -191,6 +191,12 @@ let dbg = null;
       x.addEventListener('click', (e) => { g.textContent = e.target.textContent; x.hidden = true; });</script>`);
   await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq(await page.textContent('#g'), 'Female');
+  // with no link between a dropdown and its list, only a list that opened counts, not one already on screen
+  await page.setContent(`<ul role="listbox"><li role="option" onclick="window.__wrong = 1">Female</li></ul>
+    <span id="gl">Gender</span><div id="gd" role="combobox" aria-labelledby="gl" tabindex="0" onclick="gdx.hidden = false">Select...</div>
+    <ul role="listbox" id="gdx" hidden onclick="gd.textContent = event.target.textContent; gdx.hidden = true"><li role="option">Male</li><li role="option">Female</li></ul>`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq([await page.textContent('#gd'), await page.evaluate(() => window.__wrong)], ['Female', undefined]);
   // a search box that lists matches as you type: the matching item is picked, not just typed
   await page.setContent(`<label for="cy">City</label><input id="cy" role="combobox" aria-controls="cyl" aria-autocomplete="list">
     <ul role="listbox" id="cyl" hidden></ul>
