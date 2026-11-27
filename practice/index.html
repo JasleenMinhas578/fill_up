@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Junior Data Analyst: practice application</title>
+  <script src="../lib/theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="ribbon" role="note">
+    <button type="button" id="practice-fill" class="ribbon-btn" hidden>Fill it with Fillup</button>
+    <p><b>Practice application.</b> Nothing you type here leaves your computer, and Submit does nothing. <span id="practice-keys" hidden>You can also press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>.</span></p>
+  </div>
+
+  <header class="site">
+    <a class="brand" href="#top" aria-label="Practice Co. careers home"><span class="mark" aria-hidden="true"></span>Practice Co. <span>Careers</span></a>
+    <div class="site-tools">
+      <div id="theme-slot"></div>
+      <button aria-haspopup="listbox" aria-label="Language" class="lang" type="button">English</button>
+    </div>
+  </header>
+
+  <div class="job" id="top">
+    <p class="crumb">Jobs / Data and analytics</p>
+    <h1>Junior Data Analyst</h1>
+    <ul class="chips">
+      <li>Full-time</li><li>Hybrid</li><li>St. John's, NL</li><li>Posted 2 days ago</li>
+    </ul>
+  </div>
+
+  <div class="layout">
+    <ol class="steps" aria-label="Application sections">
+      <li><a href="#s-info">My information</a></li>
+      <li><a href="#education">Education</a></li>
+      <li><a href="#experience">Work experience</a></li>
+      <li><a href="#s-questions">Application questions</a></li>
+      <li><a href="#s-eeo">Self-identification</a></li>
+      <li><a href="#s-docs">Documents and submit</a></li>
+    </ol>
+
+    <form id="apply" novalidate>
+      <section class="card" id="s-info">
+        <h2><span class="n">1</span>My information</h2>
+        <div class="grid">
+          <div class="field"><label for="fn">First Name <span class="req">*</span></label><input id="fn"></div>
+          <div class="field"><label>Last Name <span class="req">*</span> <input name="lastName"></label></div>
+          <div class="field"><label for="em">Email address</label><input id="em" type="email" autocomplete="email"></div>
+          <div class="field"><label for="dob">Date of birth</label><input id="dob" type="date"></div>
+          <div class="field"><label for="pcode">Country Phone Code</label><input id="pcode" value="Canada (+1)"></div>
+          <div class="field"><label for="ph">Phone number</label><input id="ph" inputmode="tel"><p class="field-error" id="ph-error" hidden>Enter digits only, with no spaces or symbols.</p></div>
+          <div class="field wide"><label for="ad">Address Line 1</label><input id="ad"></div>
+          <div class="field"><label for="ci">City</label><input id="ci"></div>
+          <div class="field"><label for="pr">Province</label><select id="pr"><option value="">Select one</option><option value="AB">AB</option><option value="NL">NL</option><option value="ON">ON</option></select></div>
+          <div class="field"><label for="pc">Postal Code</label><input id="pc"></div>
+          <div class="field"><label for="co">Country</label><select id="co"><option value="">Select</option><option value="US">United States of America</option><option value="CA">Canada</option></select></div>
+          <div class="field"><label for="li">LinkedIn profile</label><input id="li"></div>
+          <div class="field"><label for="tw">Twitter / X profile</label><input id="tw"></div>
+          <div class="field"><label for="proj">Project link</label><input id="proj" type="url"></div>
+          <div class="field"><label for="pre">Referral code</label><input id="pre" value="FRIEND-2026"></div>
+          <div class="field wide"><label for="pw">Create a password for your candidate account</label><input id="pw" type="password"></div>
+        </div>
+      </section>
+
+      <section class="card" id="education">
+        <h2><span class="n">2</span>Education</h2>
+        <div class="grid">
+          <div class="field wide"><label for="s1">School or University</label><input id="s1"></div>
+          <div class="field"><label for="d1">Degree</label><select id="d1"><option value="">Select</option><option>High School</option><option>Bachelor's Degree</option><option>Master's Degree</option></select></div>
+          <div class="field"><label for="f1">Field of Study</label><input id="f1"></div>
+          <div class="field"><label for="es">Start date</label><input id="es" type="month"></div>
+          <div class="field"><label for="ee">End date</label><input id="ee" placeholder="MM/YYYY"></div>
+        </div>
+      </section>
+
+      <section class="card" id="experience">
+        <h2><span class="n">3</span>Work experience</h2>
+        <div class="grid">
+          <div class="field"><label for="jt">Job Title</label><input id="jt"></div>
+          <div class="field"><label for="jc">Company</label><input id="jc"></div>
+          <div class="field"><label for="js">From</label><input id="js" placeholder="MM/YYYY"></div>
+          <div class="field wide"><label for="jd">Role Description</label><textarea id="jd" rows="4"></textarea></div>
+        </div>
+        <button type="button" id="addjob" class="add">+ Add another job</button>
+      </section>
+
+      <section class="card" id="s-questions">
+        <h2><span class="n">4</span>Application questions</h2>
+        <fieldset class="choice"><legend>Are you legally entitled to work in Canada?</legend>
+          <label><input type="radio" name="auth" value="1"> Yes</label><label><input type="radio" name="auth" value="0"> No</label></fieldset>
+        <div class="field"><label for="sp">Will you now or in the future require sponsorship for employment visa status?</label>
+          <select id="sp"><option value="">Select</option><option>Yes</option><option>No</option></select></div>
+        <fieldset class="choice"><legend>Are you authorized to work in Canada without sponsorship?</legend>
+          <label><input type="radio" name="combo" value="1"> Yes</label><label><input type="radio" name="combo" value="0"> No</label></fieldset>
+        <div class="q choice"><div class="question-label">Are you willing to relocate?</div>
+          <div><input type="radio" name="relo" id="r1"><label for="r1">Yes</label><input type="radio" name="relo" id="r2"><label for="r2">No</label></div></div>
+        <div class="grid">
+          <div class="field"><span id="loc-l" class="flabel">Preferred location</span>
+            <div class="dropdown" role="combobox" aria-labelledby="loc-l" aria-controls="loc-list" tabindex="0">Choose…</div>
+            <ul id="loc-list" class="list" role="listbox" hidden><li role="option">St. John's, NL</li><li role="option">Toronto, ON</li><li role="option">Remote in Canada</li></ul></div>
+          <div class="field"><label id="pt-l" for="pt">Province or territory where you'd like to work</label>
+            <button type="button" id="pt" class="dropdown" aria-haspopup="listbox" aria-labelledby="pt-l" aria-controls="pt-list">Select One</button>
+            <ul id="pt-list" class="list" role="listbox" hidden><li role="option">Alberta</li><li role="option">Newfoundland and Labrador</li><li role="option">Ontario</li></ul></div>
+          <div class="field"><label for="fav">Favourite programming language</label><input id="fav"></div>
+          <div class="field"><label for="sk">Skills</label><input id="sk"></div>
+          <div class="field wide"><label for="projd">Tell us about a project you are proud of</label><textarea id="projd" rows="3"></textarea></div>
+          <div class="field wide"><label for="essay">Why do you want to work at Practice Co. in this data analyst role?</label><textarea id="essay" rows="4"></textarea></div>
+        </div>
+      </section>
+
+      <section class="card" id="s-eeo">
+        <h2><span class="n">5</span>Voluntary self-identification</h2>
+        <p class="lede">Answering is optional and never affects your application.</p>
+        <div class="grid">
+          <div class="field"><label for="ge">Gender</label><select id="ge"><option value="">Select</option><option>Man</option><option>Woman</option><option>Non-binary</option><option>I don't wish to answer</option></select></div>
+          <div class="field"><label for="ra">Please select your race/ethnicity</label><select id="ra"><option value="">Select</option><option>Asian</option><option>South Asian</option><option>White</option><option>Decline to self-identify</option></select></div>
+          <div class="field wide"><label for="ve">Veteran status</label><select id="ve"><option value="">Select</option><option>I identify as one or more of the classifications of protected veteran</option><option>I am not a protected veteran</option><option>I don't wish to answer</option></select></div>
+        </div>
+        <h3>Diversity survey</h3>
+        <div class="grid">
+          <div class="field"><label for="eth">Ethnicity:</label>
+            <span class="k-widget k-dropdown dropdown" role="listbox" aria-haspopup="true" aria-owns="eth_listbox" tabindex="0"><span class="k-input" id="eth-shown"></span><input id="eth" style="display:none"></span>
+            <ul id="eth_listbox" class="list" role="listbox" hidden><li role="option">Asian</li><li role="option">South Asian</li><li role="option">Prefer not to say</li></ul></div>
+          <div class="field"><label for="gen2">Gender identity</label><div class="styled"><select id="gen2" style="display:none"><option value=""></option><option>Man</option><option>Woman</option></select><span class="dropdown styled-value" aria-hidden="true">Select…</span></div></div>
+          <div class="field"><label for="yob">Year of Birth:</label><input id="yob" placeholder="YYYY"></div>
+        </div>
+      </section>
+
+      <section class="card" id="s-docs">
+        <h2><span class="n">6</span>Documents and submit</h2>
+        <div class="grid">
+          <div class="field"><label for="cv">Resume/CV</label><input id="cv" type="file"></div>
+          <div class="field"><label for="cl">Cover letter</label><input id="cl" type="file"></div>
+        </div>
+        <label class="consent"><input type="checkbox"> I confirm the information above is accurate.</label>
+        <div class="submit-row"><button type="submit" id="submit" class="submit">Submit application</button><p id="sent" role="status"></p></div>
+      </section>
+    </form>
+  </div>
+
+  <script src="../content/rules.js"></script>
+  <script src="../content/filler.js"></script>
+  <script src="../content/panel.js"></script>
+  <script src="form.js"></script>
+  <script src="practice.js"></script>
+</body>
+</html>

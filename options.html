@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fillup profile</title>
+  <script src="lib/theme.js"></script>
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
@@ -12,32 +13,53 @@
       <h1 class="wordmark">Fillup</h1>
       <p class="tag">Your details stay in this browser, encrypted. Fillup never submits a form and never sends anything anywhere.</p>
       <nav id="nav" aria-label="Profile sections"></nav>
+      <div class="appearance"><p>Appearance</p><div id="theme-slot"></div></div>
     </aside>
     <main>
+      <ol id="setup-steps" class="steps" aria-label="Setup" hidden>
+        <li data-step="pass">Passphrase</li><li data-step="resume">Your details</li><li data-step="try">Try it</li>
+      </ol>
       <section id="gate" class="sheet" hidden>
         <h2 id="gate-title"></h2>
         <p id="gate-text" class="hint"></p>
         <form id="gate-form">
           <label>Passphrase <input id="pass1" type="password" autocomplete="off" required minlength="8"></label>
+          <p id="pass-hint" class="hint" aria-live="polite"></p>
           <label id="pass2-wrap">Repeat passphrase <input id="pass2" type="password" autocomplete="off" minlength="8"></label>
           <label class="radio"><input id="show-pass" type="checkbox"> Show passphrase</label>
+          <label class="radio" title="Keeps Fillup unlocked after you close the browser. Anyone who can use this computer could then open your profile."><input id="stay" type="checkbox"> Don't ask again on this computer</label>
           <p id="gate-error" class="error" role="alert"></p>
           <div><button id="gate-go" class="primary" type="submit"></button></div>
         </form>
         <p id="gate-restore" class="hint">Have a backup file? <label class="link">Restore it<input id="gate-import" type="file" accept=".json,application/json" hidden></label></p>
       </section>
 
+      <section id="start" class="sheet" hidden>
+        <h2>Start from your resume</h2>
+        <p class="hint">Fillup reads the file on this computer and drafts your profile from it. Nothing is uploaded. You check and edit everything afterwards.</p>
+        <div class="actions">
+          <label class="btn primary">Choose resume<input id="start-file" type="file" accept=".pdf,.docx,.txt" hidden></label>
+          <button id="start-manual" type="button">Fill it in by hand</button>
+        </div>
+        <p class="hint">PDF, Word (.docx) or plain text.</p>
+        <p id="start-msg" class="error" role="status"></p>
+      </section>
+
       <div id="app" hidden>
         <div class="bar">
           <p class="how">On any application page, click the Fillup icon or press <span class="keys"><kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd></span></p>
           <span id="saved" role="status"></span>
-          <button id="lock" type="button">Lock now</button>
+          <button id="ai-free" type="button" title="Unloads the AI model to give memory back. It reloads when you next use it." hidden>Free AI memory</button>
+          <button id="save" class="primary" type="button" title="Fillup also saves by itself as you type">Save</button>
+          <button id="lock" type="button" title="Locks your profile until you enter your passphrase again">Lock</button>
         </div>
         <div id="sections" class="sheet"></div>
       </div>
     </main>
   </div>
   <script src="lib/vault.js"></script>
+  <script src="lib/resume.js"></script>
+  <script src="lib/ai-client.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

@@ -10,6 +10,10 @@
   const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'password', 'search', 'range', 'color', 'checkbox']);
   const SKIP_ATTR = /captcha|password|passcode|user ?name|login|search|\botp\b|verification|coupon|promo|csrf|token|honeypot/;
   const GREEN = '#1e8e5a', AMBER = '#e0a800';
+  // Elements that open a custom dropdown: the standard ARIA patterns plus the
+  // wrappers used by common widget libraries (Kendo, Select2, Chosen).
+  const TRIGGER = '[role="combobox"],[aria-haspopup="listbox"],[role="listbox"][aria-haspopup],[role="listbox"][aria-owns],.k-dropdown,.k-dropdownlist,.k-combobox,.k-picker,.select2-selection,.chosen-single';
+  const NATIVE = 'input,select,textarea';
 
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
@@ -42,11 +46,14 @@
     if (wrap && labelText(wrap)) return labelText(wrap);
     let p = el.parentElement;
     for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
+      // Beyond the direct parent, a box holding other fields is too wide: its
+      // labels belong to those fields, and borrowing one would mislabel this field.
+      if (i > 0 && [...p.querySelectorAll('input:not([type="hidden"]),select,textarea')].some((n) => n !== el && !el.contains(n))) break;
       let found = '';
       for (const c of p.querySelectorAll('label,legend,[class*="label" i],[class*="question" i]')) {
         if (c.contains(el)) continue;
         if (!(c.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-        if (c.tagName === 'LABEL' && c.htmlFor && c.htmlFor !== el.id) continue;
+        if (c.tagName === 'LABEL' && c.htmlFor && c.htmlFor !== el.id && !el.querySelector('#' + CSS.escape(c.htmlFor))) continue;
         const t = labelText(c);
         if (t && t.length <= 300) found = t;
       }
@@ -114,7 +121,7 @@
   }
 
   function collect(root, out) {
-    for (const el of root.querySelectorAll('input,select,textarea,[role="combobox"],[aria-haspopup="listbox"]')) out.push(el);
+    for (const el of root.querySelectorAll(NATIVE + ',' + TRIGGER)) out.push(el);
     for (const el of root.querySelectorAll('*')) if (el.shadowRoot) collect(el.shadowRoot, out);
     return out;
   }
@@ -144,7 +151,7 @@
   function safeClick(el) {
     const isRadio = el.tagName === 'INPUT' && el.type === 'radio';
     const isOption = el.getAttribute('role') === 'option';
-    const isTrigger = el.getAttribute('role') === 'combobox' || el.getAttribute('aria-haspopup') === 'listbox';
+    const isTrigger = el.matches(TRIGGER);
     if (!isRadio && !isOption && !isTrigger) return false;
     if (isTrigger) {
       if (el.tagName === 'BUTTON' && el.type === 'submit' && el.form) return false;
@@ -172,8 +179,8 @@
   }
 
   // Dropdowns built from buttons and lists: open it, find the matching choice, pick it.
-  async function pickFromList(el, value) {
-    if (!safeClick(el)) return { why: 'Custom dropdown: choose it yourself' };
+  async function pickFromList(el, value, key) {
+    if (!safeClick(el)) return { why: 'Could not use this dropdown: choose it yourself' };
     let opts = [];
     for (let i = 0; i < 12 && !opts.length; i++) {
       await sleep(120);
@@ -186,7 +193,7 @@
     };
     if (!opts.length) { close(); return { why: 'Could not open this dropdown: choose it yourself' }; }
     const texts = opts.map((o) => clean(o.textContent));
-    const mo = R.matchOption(value, texts);
+    const mo = R.matchAnswer(value, texts, key);
     if (!mo) {
       close();
       await sleep(120);
@@ -195,9 +202,13 @@
     }
     safeClick(opts[mo.index]);
     await sleep(200);
-    const confirmed = el.isConnected && R.norm(el.textContent).includes(R.norm(texts[mo.index]));
+    const confirmed = el.isConnected && R.norm(labelText(el)).includes(R.norm(texts[mo.index]));
     return { ok: true, text: texts[mo.index], sure: mo.sure, confirmed };
   }
+
+  // Fields Fillup has filled carry a marker, so a second click on the icon can
+  // report them as its own work instead of "already had a value".
+  const stamp = (el, status) => { if (status) el.setAttribute('data-fillup', status); else el.removeAttribute('data-fillup'); };
 
   function mark(el, status) {
     st.marks.push({ el, outline: el.style.outline, offset: el.style.outlineOffset });
@@ -228,6 +239,7 @@
     let already = 0;
     const seenGroups = new Set();
     const seenCustom = new WeakSet();
+    const handledNative = new WeakSet();
     const pending = [];   // custom dropdowns to open after the first pass
     const retry = [];     // fields with other layouts to try if the form rejects the first
     const watch = [];     // everything typed in, to check for form errors afterwards
@@ -236,26 +248,43 @@
     function add(el, kind, label, status, detail, extra) {
       const fid = ++st.seq;
       st.fields.set(fid, Object.assign({ el, kind, label, status }, extra || {}));
-      const item = { fid, label: cut(label || '(unlabelled field)', 90), status, detail: cut(String(detail || ''), 80) };
+      const item = { fid, kind, label: cut(label || '(unlabelled field)', 90), status, detail: cut(String(detail || ''), 80), cat: (extra && extra.cat) || cat };
+      // Open questions get a bigger answer box, and the AI can draft them.
+      if (el.tagName === 'TEXTAREA' || (/\b(why|describe|tell us|explain|how would|what makes)\b/i.test(label || '') && String(label).length > 40)) item.long = true;
+      if (status === 'none' && lastKey) item.key = lastKey;
+      // Choices the person can pick from in the panel, for lists and radio groups.
+      if (extra && extra.optLabels) item.opts = extra.optLabels.map((o) => cut(clean(o), 60)).slice(0, 80);
+      else if (el.tagName === 'SELECT') item.opts = [...el.options].map((o) => cut(clean(o.textContent), 60)).filter((o) => o && !EMPTY_CHOICE.test(o)).slice(0, 80);
       items.push(item);
       return item;
     }
 
+    let cat = '';   // the kind of information the field being handled belongs to
+    let lastKey = '';   // for an empty field, the profile detail it asked for
+
     // Which saved answer does this field want? Returns { value, sure } or { reason }.
     function decide(desc) {
+      const d = decideInner(desc);
+      cat = d.reason ? '' : (d.cat || R.category(d.key, d.idx));
+      lastKey = d.reason && d.key && !d.idx ? d.key : '';
+      return d;
+    }
+    function decideInner(desc) {
       const cx = R.matchCustom(desc.rawLabel, P.custom);
       if (cx && cx.exact) return { value: cx.a, sure: true };
+      const link = R.matchExtraLink(desc, P.extraLinks);
+      if (link) return { value: link, sure: true, cat: 'Links' };
       const m = R.matchKey(desc);
-      if (m && m.ambiguous) return { reason: 'Combined question: answer it yourself' };
+      if (m && m.ambiguous) return { reason: 'Two questions in one: answer it yourself' };
       if (m) {
         let idx = 0;
         if (R.LIST_KEYS.has(m.key) && !m.first) { idx = counters[m.key] || 0; counters[m.key] = idx + 1; }
         const v = R.valueFor(P, m.key, idx);
-        if (!v) return { reason: 'No saved answer: ' + R.friendly(m.key) };
-        return { value: v, key: m.key, sure: !R.CHECK_KEYS.has(m.key) };
+        if (!v) return { reason: 'Not in your profile: ' + R.friendly(m.key), key: m.key, idx };
+        return { value: v, key: m.key, idx, sure: !R.CHECK_KEYS.has(m.key) };
       }
       if (cx) return { value: cx.a, sure: false };
-      return { reason: desc.rawLabel ? 'Not recognised' : 'No label found' };
+      return { reason: desc.rawLabel ? 'Fillup does not know this question yet' : 'No label found for this field' };
     }
 
     function describe(el, rawLabel) {
@@ -265,23 +294,35 @@
     }
 
     for (const el of collect(document, [])) {
+      cat = '';
+      lastKey = '';
       const tag = el.tagName;
       const type = (el.getAttribute('type') || el.type || '').toLowerCase();
       const native = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
 
       // Dropdowns built from divs and buttons differ on every site.
       if (!native) {
-        if (seenCustom.has(el) || !visible(el) || el.querySelector('input,select,textarea')) continue;
-        el.querySelectorAll('[role="combobox"],[aria-haspopup="listbox"]').forEach((n) => seenCustom.add(n));
+        if (seenCustom.has(el) || !visible(el)) continue;
+        // A wrapper around a visible native control is handled as that control.
+        const inner = [...el.querySelectorAll(NATIVE)];
+        if (inner.some((n) => n.type !== 'hidden' && visible(n))) continue;
+        el.querySelectorAll(TRIGGER).forEach((n) => seenCustom.add(n));
+        inner.forEach((n) => handledNative.add(n));   // the widget's own hidden field
         // Language pickers and account menus in the page header are not part of the form.
         if (el.closest('header,nav,footer,[role="banner"],[role="navigation"],[role="menubar"],[role="menu"]')) continue;
-        const lab = labelFor(el);
+        const lab = inner.map(labelFor).find(Boolean) || labelFor(el) || '';
         if (!lab) continue;
-        const shown = clean(el.textContent);
-        if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) { already++; continue; }
+        const shown = labelText(el);
+        if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) {
+          if (!el.hasAttribute('data-fillup')) { already++; continue; }
+          decide(describe(el, lab));
+          mark(el, el.getAttribute('data-fillup'));
+          add(el, 'custom', lab, el.getAttribute('data-fillup'), shown);
+          continue;
+        }
         const d = decide(describe(el, lab));
         if (d.reason) { add(el, 'custom', lab, 'none', d.reason); continue; }
-        pending.push({ el, lab, d });
+        pending.push({ el, lab, d, cat });
         continue;
       }
       if (tag === 'INPUT' && SKIP_TYPES.has(type)) continue;
@@ -296,18 +337,29 @@
         seenGroups.add(radios[0]);
         const usable = radios.filter((r) => !r.disabled);
         if (!usable.length) continue;
-        if (usable.some((r) => r.checked)) { already++; continue; }
+        const picked = usable.find((r) => r.checked);
+        if (picked && picked.hasAttribute('data-fillup')) {
+          const lab = groupLabel(usable);
+          decide(describe(el, lab));
+          const again = picked.getAttribute('data-fillup');
+          st.undo.push({ kind: 'radio', el: picked });
+          mark(picked.closest('label') || picked.parentElement || picked, again);
+          add(picked, 'radio', lab, again, labelFor(picked) || picked.value, { radios: usable, optLabels: usable.map((r) => labelFor(r) || r.value) });
+          continue;
+        }
+        if (picked) { already++; continue; }
         const rawLabel = groupLabel(usable);
         const optLabels = usable.map((r) => labelFor(r) || r.value);
         const desc = describe(el, rawLabel);
         if (SKIP_ATTR.test(desc.attr)) continue;
         const d = decide(desc);
         if (d.reason) { add(usable[0], 'radio', rawLabel, 'none', d.reason, { radios: usable, optLabels }); continue; }
-        const mo = R.matchOption(d.value, optLabels);
+        const mo = R.matchAnswer(d.value, optLabels, d.key);
         if (!mo) { add(usable[0], 'radio', rawLabel, 'none', `No option matches "${d.value}"`, { radios: usable, optLabels }); continue; }
         const chosen = usable[mo.index];
         pickRadio(chosen);
         st.undo.push({ kind: 'radio', el: chosen });
+        stamp(chosen, d.sure && mo.sure ? 'filled' : 'check');
         const status = d.sure && mo.sure ? 'filled' : 'check';
         mark(chosen.closest('label') || chosen.parentElement || chosen, status);
         add(chosen, 'radio', rawLabel, status, optLabels[mo.index], { radios: usable, optLabels });
@@ -320,45 +372,80 @@
 
       if (type === 'file') {
         const what = desc.label + ' ' + desc.attr;
-        if (el.files && el.files.length) { already++; continue; }
+        if (el.files && el.files.length) {
+          if (!el.hasAttribute('data-fillup')) { already++; continue; }
+          st.undo.push({ kind: 'file', el });
+          add(el, 'file', rawLabel || 'Resume', 'check', 'Attached ' + el.files[0].name, { cat: 'Documents' });
+          continue;
+        }
         if (/\bresume\b|\bcv\b|curriculum/.test(what) && !/cover/.test(what)) {
-          if (!data.resume) { add(el, 'file', rawLabel || 'Résumé', 'none', 'No résumé saved in your profile'); continue; }
+          if (!data.resume) { add(el, 'file', rawLabel || 'Resume', 'none', 'Not in your profile: resume file'); continue; }
           try {
             attach(el, data.resume);
             st.undo.push({ kind: 'file', el });
-            add(el, 'file', rawLabel || 'Résumé', 'check', 'Attached ' + data.resume.name);
+            stamp(el, 'check');
+            add(el, 'file', rawLabel || 'Resume', 'check', 'Attached ' + data.resume.name, { cat: 'Documents' });
           } catch (e) {
-            add(el, 'file', rawLabel || 'Résumé', 'none', 'Could not attach the file here');
+            add(el, 'file', rawLabel || 'Resume', 'none', 'Could not attach the file here');
           }
         } else {
-          add(el, 'file', rawLabel || 'File upload', 'none', 'File upload: add it yourself');
+          add(el, 'file', rawLabel || 'File upload', 'none', 'File upload: add the file yourself');
         }
         continue;
       }
 
-      if (!visible(el)) continue;
+      // A hidden <select> usually sits behind a styled dropdown. If no clickable
+      // widget was found for it, set the hidden list itself and ask for a check.
+      let hiddenList = false;
+      if (!visible(el)) {
+        if (handledNative.has(el) || tag !== 'SELECT' || el.options.length < 2) continue;
+        let box = el.parentElement, shownBox = null;
+        for (let i = 0; i < 3 && box; i++, box = box.parentElement) {
+          // Stop at a box that holds other fields: it is no longer this field's own wrapper.
+          if ([...box.querySelectorAll(NATIVE)].some((n) => n !== el && n.type !== 'hidden')) break;
+          if (box.querySelector(TRIGGER)) { shownBox = null; break; }
+          if (!shownBox && visible(box)) shownBox = box;
+        }
+        if (!shownBox || el.closest('template,[hidden],[aria-hidden="true"]')) continue;
+        hiddenList = true;
+      }
 
       if (tag === 'SELECT') {
-        if (el.multiple) { add(el, 'select', rawLabel, 'none', 'Multi-select: choose yourself'); continue; }
-        if (el.selectedIndex > 0 && el.value) { already++; continue; }
+        if (el.multiple) { add(el, 'select', rawLabel, 'none', 'Pick-several list: choose yourself'); continue; }
+        if (el.selectedIndex > 0 && el.value) {
+          if (!el.hasAttribute('data-fillup')) { already++; continue; }
+          decide(desc);
+          st.undo.push({ kind: 'value', el, prev: '' });   // Fillup only fills empty fields
+          mark(hiddenList ? el.parentElement : el, el.getAttribute('data-fillup'));
+          add(el, 'select', rawLabel, el.getAttribute('data-fillup'), clean(el.options[el.selectedIndex].textContent));
+          continue;
+        }
         const d = decide(desc);
         if (d.reason) { add(el, 'select', rawLabel, 'none', d.reason); continue; }
         const opts = [...el.options];
         const texts = opts.map((o) => (o.disabled || (!o.value && !clean(o.textContent)) ? '' : clean(o.textContent)));
         const tries = R.DATE_KEYS.has(d.key) ? R.dateCandidates(d.value, desc) : [d.value];
         let mo = null;
-        for (const t of tries) { mo = R.matchOption(t, texts); if (mo) break; }
+        for (const t of tries) { mo = R.matchAnswer(t, texts, d.key); if (mo) break; }
         if (!mo) { add(el, 'select', rawLabel, 'none', `No option matches "${d.value}"`); continue; }
         st.undo.push({ kind: 'value', el, prev: el.value });
         setValue(el, opts[mo.index].value);
-        const status = d.sure && mo.sure ? 'filled' : 'check';
-        mark(el, status);
-        add(el, 'select', rawLabel, status, texts[mo.index]);
+        const status = d.sure && mo.sure && !hiddenList ? 'filled' : 'check';
+        mark(hiddenList ? el.parentElement : el, status);
+        stamp(el, status);
+        add(el, 'select', rawLabel, status, texts[mo.index] + (hiddenList ? ' (check that the dropdown shows this)' : ''));
         continue;
       }
 
       // Text inputs and textareas.
-      if (el.value) { already++; continue; }
+      if (el.value) {
+        if (!el.hasAttribute('data-fillup')) { already++; continue; }
+        decide(desc);
+        st.undo.push({ kind: 'value', el, prev: '' });
+        mark(el, el.getAttribute('data-fillup'));
+        add(el, 'text', rawLabel || el.name, el.getAttribute('data-fillup'), el.value);
+        continue;
+      }
       const d = decide(desc);
       if (d.reason) { add(el, 'text', rawLabel || el.name, 'none', d.reason); continue; }
       let cands = [d.value];
@@ -370,17 +457,19 @@
       const searchBox = el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-autocomplete') || el.hasAttribute('list');
       const status = d.sure && !searchBox ? 'filled' : 'check';
       mark(el, status);
-      const item = add(el, 'text', rawLabel || el.name, status, searchBox ? value + ' (search box: pick from its list)' : value);
+      stamp(el, status);
+      const item = add(el, 'text', rawLabel || el.name, status, searchBox ? value + ' (pick the matching item from its list)' : value);
       watch.push({ el, item });
       if (cands.length > 1) retry.push({ el, item, cands, i: 0 });
     }
 
     for (const p of pending) {
-      const res = await pickFromList(p.el, p.d.value);
+      const res = await pickFromList(p.el, p.d.value, p.d.key);
       if (!res.ok) { add(p.el, 'custom', p.lab, 'none', res.why); continue; }
       const status = p.d.sure && res.sure && res.confirmed ? 'filled' : 'check';
       mark(p.el, status);
-      add(p.el, 'custom', p.lab, status, res.text);
+      stamp(p.el, status);
+      add(p.el, 'custom', p.lab, status, res.text, { cat: p.cat });
     }
 
     // Self-correction: if the form flags a value, try the other layouts, then
@@ -393,7 +482,7 @@
           if (!r.el.isConnected || !invalid(r.el) || r.i + 1 >= r.cands.length) continue;
           r.i++;
           setValue(r.el, r.cands[r.i]);
-          r.item.detail = cut(r.cands[r.i] + ' (reformatted: the form rejected the first layout)', 110);
+          r.item.detail = cut(r.cands[r.i] + ' (reformatted after the form rejected it)', 110);
           again = true;
         }
         if (!again) break;
@@ -401,10 +490,30 @@
       for (const w of watch) {
         if (!w.el.isConnected || !invalid(w.el)) continue;
         w.item.status = 'check';
+        stamp(w.el, 'check');
         w.item.detail = cut(w.item.detail + ' (the form shows an error here)', 110);
         st.fields.get(w.item.fid).status = 'check';
         w.el.style.outline = '2px solid ' + AMBER;
       }
+    }
+
+    // More jobs or schools saved than the form shows: point at the form's own
+    // "Add" button. Fillup never clicks it; the person does, then fills again.
+    const SECTIONS = [
+      ['experience', 'Work experience', ['expTitle', 'expCompany', 'expLocation', 'expStart', 'expEnd', 'expDescription'], P.experience, 'job', 'jobs'],
+      ['education', 'Education', ['eduSchool', 'eduDegree', 'eduField', 'eduGpa', 'eduStart', 'eduEnd'], P.education, 'school', 'schools'],
+    ];
+    for (const [sec, title, keys, list, one, many] of SECTIONS) {
+      const used = Math.max(0, ...keys.map((k) => counters[k] || 0));
+      const left = (list || []).length - used;
+      if (!used || left <= 0) continue;
+      const btn = deepAll('button,a,[role="button"]').find((b) => {
+        const t = clean(b.textContent || b.getAttribute('aria-label') || '');
+        return t.length <= 40 && /^\+?\s*add\b/i.test(t) && visible(b) && sectionOf(b) === sec;
+      });
+      if (!btn) continue;
+      const name = cut(clean(btn.textContent || btn.getAttribute('aria-label') || 'Add'), 30);
+      add(btn, 'hint', title, 'none', `${left} more ${left === 1 ? one : many} saved. Click "${name}" on the page, then click Fillup again.`, { cat: title });
     }
 
     return { items, already };
@@ -413,6 +522,7 @@
   function undo() {
     for (const u of st.undo.reverse()) {
       try {
+        stamp(u.el, null);
         if (u.kind === 'value') setValue(u.el, u.prev);
         else if (u.kind === 'radio') { u.el.checked = false; fire(u.el); }
         else if (u.kind === 'file') { u.el.value = ''; fire(u.el); }
@@ -432,6 +542,64 @@
     return true;
   }
 
+  // The person typed an answer for an empty field in the panel: put it on the page.
+  // opts.status: how to mark it ('check' for AI suggestions). opts.key: the profile detail, for matching choices.
+  async function fillOne(fid, value, opts) {
+    opts = opts || {};
+    const as = opts.status === 'check' ? 'check' : 'filled';
+    const f = st.fields.get(fid);
+    if (!f || !f.el.isConnected) return { ok: false, why: 'That field is no longer on the page.' };
+    const v = f.el.tagName === 'TEXTAREA' ? String(value || '').trim() : clean(value);
+    if (!v) return { ok: false, why: 'Type an answer first.' };
+    const done = (target, shown) => {
+      f.status = as;
+      stamp(f.el, as);
+      mark(target, as);
+      return { ok: true, shown };
+    };
+    if (f.kind === 'file') return { ok: false, why: 'Files have to be added on the page itself.' };
+    if (f.kind === 'radio') {
+      const mo = R.matchAnswer(v, f.optLabels, opts.key);
+      if (!mo) return { ok: false, why: 'None of the choices match that.' };
+      const r = f.radios[mo.index];
+      pickRadio(r);
+      st.undo.push({ kind: 'radio', el: r });
+      f.el = r;
+      return done(r.closest('label') || r.parentElement || r, f.optLabels[mo.index]);
+    }
+    if (f.el.tagName === 'SELECT') {
+      const choices = [...f.el.options];
+      const mo = R.matchAnswer(v, choices.map((o) => (o.disabled ? '' : clean(o.textContent))), opts.key);
+      if (!mo) return { ok: false, why: 'None of the choices match that.' };
+      st.undo.push({ kind: 'value', el: f.el, prev: f.el.value });
+      setValue(f.el, choices[mo.index].value);
+      return done(f.el, clean(choices[mo.index].textContent));
+    }
+    if (f.kind === 'custom') {
+      const res = await pickFromList(f.el, v, opts.key);
+      return res.ok ? done(f.el, res.text) : { ok: false, why: res.why };
+    }
+    st.undo.push({ kind: 'value', el: f.el, prev: f.el.value });
+    setValue(f.el, v);
+    await sleep(300);
+    if (invalid(f.el)) {
+      mark(f.el, 'check');
+      return { ok: true, shown: v + ' (the form shows an error here)' };
+    }
+    return done(f.el, v);
+  }
+
+  // The person ticked a "to check" answer as right: show it as filled on the page.
+  function confirm(fid) {
+    const f = st.fields.get(fid);
+    if (!f) return false;
+    f.status = 'filled';
+    if (f.el.hasAttribute('data-fillup')) stamp(f.el, 'filled');
+    const target = f.kind === 'radio' ? (f.el.closest('label') || f.el.parentElement || f.el) : f.el;
+    for (const m of st.marks) if (m.el === target || m.el === f.el || m.el === f.el.parentElement) m.el.style.outline = '2px solid ' + GREEN;
+    return true;
+  }
+
   // Answers the person typed into fields Fillup left empty, so they can be saved.
   function collectTyped() {
     const out = [];
@@ -446,5 +614,31 @@
     return out;
   }
 
-  globalThis.__fillup = { run, undo, jump, collectTyped };
+  // A description of the page's form controls for bug reports. It lists how each
+  // control is built and labelled, never what is typed into it.
+  function describePage() {
+    const rows = [];
+    const extra = '[class*="select" i][tabindex],[class*="dropdown" i][tabindex],[class*="combo" i][tabindex],[class*="picker" i][tabindex]';
+    const seen = new Set();
+    for (const el of collect(document, []).concat(deepAll(extra))) {
+      if (seen.has(el) || rows.length >= 80) continue;
+      seen.add(el);
+      const type = (el.getAttribute('type') || '').toLowerCase();
+      if (type === 'hidden' || type === 'password') continue;
+      const bits = [el.tagName.toLowerCase() + (type ? `[${type}]` : '')];
+      for (const a of ['role', 'aria-haspopup', 'aria-owns', 'aria-controls', 'aria-autocomplete']) if (el.getAttribute(a)) bits.push(`${a}=${el.getAttribute(a)}`);
+      if (typeof el.className === 'string' && el.className) bits.push('class=' + cut(el.className, 70));
+      bits.push(visible(el) ? 'visible' : 'hidden');
+      if (el.disabled) bits.push('disabled');
+      if (el.readOnly) bits.push('readonly');
+      if (el.options) bits.push(`options=${el.options.length}: ` + [...el.options].slice(0, 4).map((o) => cut(clean(o.textContent), 24)).join(' / '));
+      bits.push('has value: ' + ((el.value || (el.tagName !== 'INPUT' && labelText(el))) ? 'yes' : 'no'));
+      const parent = el.parentElement;
+      if (parent) bits.push('inside ' + parent.tagName.toLowerCase() + (typeof parent.className === 'string' && parent.className ? '.' + cut(parent.className, 50) : ''));
+      rows.push(`- "${cut(labelFor(el) || '(no label)', 60)}": ` + bits.join(', '));
+    }
+    return rows.join('\n');
+  }
+
+  globalThis.__fillup = { run, undo, jump, confirm, fillOne, collectTyped, describePage };
 })();

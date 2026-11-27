@@ -33,6 +33,8 @@
     // Questions come first, so "right to work in this country" is not read as the country field.
     { key: 'sponsorship', re: /sponsor/, long: true },
     { key: 'workAuth', re: WORKAUTH, long: true },
+    { key: 'dateOfBirth', re: /date of birth|birth ?date|year of birth|birth ?year|\bdob\b|birthday|\bborn\b/, long: true },
+    { key: 'citizenship', re: /citizenship|nationality|country of citizen|citizen of which/, long: true },
     { key: 'pronouns', re: /pronoun/, long: true },
     { key: 'gender', re: /gender|\bsex\b/, not: /transgender|orientation/, long: true },
     { key: 'race', re: /\brace\b|ethnic|visible minorit|racial/, long: true },
@@ -60,6 +62,8 @@
     { key: 'country', re: /country/, not: /code|phone/ },
     { key: 'linkedin', re: /linked ?in/ },
     { key: 'github', re: /git ?hub/ },
+    { key: 'twitter', re: /twitter|\bx (profile|handle|url|link|account)|x\.com/ },
+    { key: 'instagram', re: /instagram|\binsta\b/ },
     { key: 'website', re: /portfolio|web ?site|personal site|personal url|\burl\b/ },
     { key: 'eduSchool', re: /school|university|college|institution/, list: true },
     { key: 'eduDegree', re: /degree|qualification|level of education/, list: true },
@@ -93,7 +97,7 @@
 
   const LIST_KEYS = new Set(['eduSchool', 'eduDegree', 'eduField', 'eduGpa', 'eduStart', 'eduEnd',
     'expCompany', 'expTitle', 'expLocation', 'expStart', 'expEnd', 'expDescription']);
-  const DATE_KEYS = new Set(['eduStart', 'eduEnd', 'expStart', 'expEnd', 'startDate']);
+  const DATE_KEYS = new Set(['eduStart', 'eduEnd', 'expStart', 'expEnd', 'startDate', 'dateOfBirth']);
   // Answers with legal weight, and joined lists, are always put in the "Check" list.
   const CHECK_KEYS = new Set(['workAuth', 'sponsorship', 'over18', 'relocate', 'previousEmployee',
     'veteran', 'disability', 'skills', 'salary']);
@@ -102,7 +106,7 @@
     firstName: 'first name', middleName: 'middle name', lastName: 'last name', fullName: 'name',
     preferredName: 'preferred name', email: 'email', phone: 'phone', address1: 'address',
     address2: 'address line 2', city: 'city', province: 'province / state', postalCode: 'postal code',
-    country: 'country', linkedin: 'LinkedIn', github: 'GitHub', website: 'website',
+    country: 'country', linkedin: 'LinkedIn', github: 'GitHub', website: 'website', twitter: 'X / Twitter', instagram: 'Instagram', dateOfBirth: 'date of birth', citizenship: 'citizenship',
     workAuth: 'work authorization', sponsorship: 'sponsorship', gender: 'gender', pronouns: 'pronouns',
     race: 'race / ethnicity', veteran: 'veteran status', disability: 'disability', over18: '18 or older',
     relocate: 'relocation', startDate: 'start date', salary: 'salary expectation',
@@ -286,7 +290,120 @@
     return near;
   }
 
+  // Forms slice ethnicity differently: one lists "South Asian", another only
+  // "Asian". Each row runs from the specific wording to broader ones a form may use.
+  const ETHNIC = [
+    { terms: ['south asian', 'indian', 'asian indian', 'pakistani', 'bangladeshi', 'sri lankan', 'nepali', 'punjabi', 'desi'],
+      rungs: ['south asian', 'asian indian', 'indian subcontinent', 'asian'] },
+    { terms: ['east asian', 'chinese', 'japanese', 'korean', 'taiwanese'], rungs: ['east asian', 'asian'] },
+    { terms: ['southeast asian', 'south east asian', 'filipino', 'vietnamese', 'thai', 'indonesian', 'malaysian'],
+      rungs: ['southeast asian', 'south east asian', 'asian'] },
+    { terms: ['asian'], rungs: ['asian'] },
+    { terms: ['black', 'african', 'african american', 'caribbean', 'black or african american'],
+      rungs: ['black or african american', 'black', 'african american', 'african'] },
+    { terms: ['hispanic', 'latino', 'latina', 'latinx', 'hispanic or latino'], rungs: ['hispanic or latino', 'hispanic', 'latino', 'latinx', 'latin american'] },
+    { terms: ['middle eastern', 'arab', 'west asian', 'persian', 'north african'], rungs: ['middle eastern', 'arab', 'west asian', 'north african'] },
+    { terms: ['white', 'caucasian', 'european'], rungs: ['white', 'caucasian', 'european'] },
+    { terms: ['indigenous', 'first nations', 'metis', 'inuit', 'aboriginal', 'native american'],
+      rungs: ['indigenous', 'first nations', 'aboriginal', 'native american', 'american indian'] },
+  ];
+
+  function matchEthnicity(value, options) {
+    const v = norm(value);
+    const row = ETHNIC.find((r) => r.terms.includes(v));
+    if (!row) return null;
+    const opts = options.map(norm);
+    for (let n = 0; n < row.rungs.length; n++) {
+      const rung = row.rungs[n];
+      const hits = opts.map((o, i) => (o && (o === rung || hasPhrase(o, rung)) ? i : -1)).filter((i) => i >= 0)
+        // "Asian" must not land on "American Indian"-style or two-group options meant for someone else.
+        .filter((i) => !(rung === 'asian' && /pacific|american indian/.test(opts[i]) && opts.some((o, j) => j !== i && hasPhrase(o, 'asian'))));
+      if (hits.length === 1) return { index: hits[0], sure: n === 0 && opts[hits[0]] === rung };
+      if (hits.length > 1) return null;
+    }
+    return null;
+  }
+
+  // For ethnicity, loose word matching is unsafe ("Indian" would land on
+  // "American Indian"), so a known group is matched only through its own ladder.
+  function matchAnswer(value, options, key) {
+    if (key === 'race') {
+      const v = norm(value);
+      const exact = options.map(norm).indexOf(v);
+      if (exact >= 0) return { index: exact, sure: true };
+      if (ETHNIC.some((r) => r.terms.includes(v))) return matchEthnicity(value, options);
+    }
+    return matchOption(value, options);
+  }
+
+  // Links the person added under their own names, such as "Project" or "Kaggle".
+  // d is the same field description matchKey takes.
+  function matchExtraLink(d, extra) {
+    const l = d.label;
+    if (!l || l.length > 60 || !extra) return null;
+    const linkish = d.type === 'url' || /link|url|site|profile|page|portfolio|handle|account/.test(l);
+    for (const e of extra) {
+      const name = norm(e.label);
+      if (!name || !e.url) continue;
+      if (l === name || (linkish && hasPhrase(l, name))) return e.url;
+    }
+    return null;
+  }
+
+  // Which part of the profile a detail belongs to, for grouping the report.
+  function category(key, idx) {
+    if (!key) return 'Your saved answers';
+    if (/^edu/.test(key)) return 'Education' + (idx ? `, school ${idx + 1}` : '');
+    if (/^exp/.test(key)) return 'Work experience' + (idx ? `, job ${idx + 1}` : '');
+    if (['firstName', 'middleName', 'lastName', 'fullName', 'preferredName', 'dateOfBirth'].includes(key)) return 'About you';
+    if (['email', 'phone', 'address1', 'address2', 'city', 'province', 'postalCode', 'country'].includes(key)) return 'Contact and address';
+    if (['linkedin', 'github', 'website', 'twitter', 'instagram'].includes(key)) return 'Links';
+    if (['gender', 'pronouns', 'race', 'veteran', 'disability', 'citizenship'].includes(key)) return 'Voluntary disclosures';
+    if (key === 'skills') return 'Skills';
+    return 'Application questions';
+  }
+
+  // Saved details the AI model may match unknown questions to. Answers with legal
+  // weight (work authorization, sponsorship and the like) and dates are left out:
+  // the rules already cover their usual wordings, and a wrong one costs too much.
+  const AI_SKIP = new Set(['workAuth', 'sponsorship', 'over18', 'relocate', 'previousEmployee', 'veteran', 'disability',
+    'dateOfBirth', 'startDate', 'fullName']);
+  function aiChoices(P) {
+    const out = [];
+    const push = (id, key, label, value, idx) => {
+      if (value) out.push({ id, key, label, value: String(value), cat: category(key, idx) });
+    };
+    for (const area of ['personal', 'links', 'common']) {
+      for (const [k, v] of Object.entries(P[area] || {})) if (!AI_SKIP.has(k)) push(k, k, FRIENDLY[k] || k, v);
+    }
+    for (const k of Object.keys(EXP).concat(Object.keys(EDU))) {
+      if (!DATE_KEYS.has(k)) push(k, k, 'most recent ' + (FRIENDLY[k] || k), valueFor(P, k, 0));
+    }
+    push('skills', 'skills', 'list of skills', (P.skills || []).join(', '));
+    (P.extraLinks || []).forEach((l, i) => {
+      if (l.url && l.label) out.push({ id: 'link' + (i + 1), key: '', label: 'link to ' + l.label, value: l.url, cat: 'Links' });
+    });
+    (P.custom || []).forEach((c, i) => {
+      if (c.q && c.a) out.push({ id: 'saved' + (i + 1), key: '', label: `answer to "${String(c.q).slice(0, 80)}"`, value: c.a, cat: 'Your saved answers' });
+    });
+    return out.slice(0, 70);
+  }
+
+  // A plain summary of experience, education and skills, for drafting answers.
+  function profileText(P) {
+    const parts = [];
+    for (const e of P.experience || []) {
+      parts.push([e.title, e.company && 'at ' + e.company].filter(Boolean).join(' ') + (e.description ? ':\n' + e.description : ''));
+    }
+    for (const e of P.education || []) parts.push([e.degree, e.field && 'in ' + e.field, e.school && 'at ' + e.school].filter(Boolean).join(' '));
+    if ((P.skills || []).length) parts.push('Skills: ' + P.skills.join(', '));
+    return parts.filter(Boolean).join('\n\n');
+  }
+
   const api = {
+    aiChoices, profileText,
+    category,
+    matchExtraLink, matchAnswer, matchEthnicity,
     norm, matchKey, matchOption, matchCustom, valueFor, dateCandidates, phoneCandidates,
     LIST_KEYS, DATE_KEYS, CHECK_KEYS,
     friendly: (k) => FRIENDLY[k] || k,

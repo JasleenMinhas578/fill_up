@@ -29,6 +29,15 @@ eq(opt('Yes', ['Yes, I am authorized', 'No, I am not']), 'Yes, I am authorized')
 eq(opt('Prefer not to say', ['Man', 'Woman', 'Decline to self-identify']), 'Decline to self-identify');
 eq(opt('Ontario', ['AB', 'ON', 'NL']), 'ON'); eq(opt('Canada', ['United States', 'Canada (+1)']), 'Canada (+1)');
 eq(opt('Purple', ['Red', 'Blue']), null);
+const eth = (v, o) => { const m = R.matchAnswer(v, o, 'race'); return m && o[m.index] + (m.sure ? '' : '?'); };
+eq(eth('Indian', ['White', 'Asian', 'Black or African American', 'American Indian or Alaska Native']), 'Asian?');
+eq(eth('South Asian', ['White', 'Asian (Not Hispanic or Latino)', 'Two or More Races']), 'Asian (Not Hispanic or Latino)?');
+eq(eth('South Asian', ['East Asian', 'South Asian', 'Southeast Asian']), 'South Asian');
+eq(eth('Indian', ['American Indian or Alaska Native', 'White']), null);
+eq(key('Country of citizenship'), 'citizenship');
+const ch = R.aiChoices({ personal: { firstName: 'A', dateOfBirth: '2001-01-01' }, links: {}, common: { workAuth: 'Yes', gender: 'Woman' }, education: [{ school: 'MUN', start: '2020-01' }], experience: [], skills: ['SQL'], custom: [{ q: 'Do you drive?', a: 'Yes' }], extraLinks: [] });
+eq(ch.map((c) => c.id), ['firstName', 'gender', 'eduSchool', 'skills', 'saved1']);
+ok(/Skills: SQL/.test(R.profileText({ experience: [], education: [], skills: ['SQL'] })));
 eq(R.phoneCandidates('+1 (709) 555-0100', true), ['(709) 555-0100', '7095550100', '709-555-0100']);
 eq(R.phoneCandidates('709-555-0100', false)[0], '709-555-0100');
 eq(opt('Master of Science', ['High School', "Bachelor's Degree", "Master's Degree"]), "Master's Degree");
@@ -37,16 +46,40 @@ eq(R.dateCandidates('2026-05', { type: 'text', label: 'end date', placeholder: '
 eq(R.dateCandidates('2026-05', { type: 'month' })[0], '2026-05');
 eq(R.dateCandidates('2026-05', { type: 'select-one', label: 'graduation year' })[0], '2026');
 
+// ---- resume reader ----
+const RS = require('../lib/resume.js');
+const rs = RS.parse(`ASHA RAO
+St. John's, NL | +1 (709) 555-0100 | asha.rao@example.com | linkedin.com/in/asha-rao | github.com/asharao | asharao.dev
+EDUCATION
+Memorial University of Newfoundland | Jan 2025 – Dec 2026
+Master of Science in Computer Science | GPA: 4.0
+EXPERIENCE
+Software Developer (Co-op) | Jan 2026 – Aug 2026
+Enaimco | St. John's, NL, Canada
+• Streamlined manual scripts into a one-click pipeline, cutting a long process to
+under 5 minutes.
+Data Analyst, Sun Life Global Solutions | Jul 2024 – Nov 2024
+• Built Tableau dashboards.
+TECHNICAL SKILLS
+Languages: Java, Python, SQL`.split('\n')).draft;
+eq([rs.personal.firstName, rs.personal.lastName, rs.personal.email, rs.personal.phone], ['Asha', 'Rao', 'asha.rao@example.com', '+1 (709) 555-0100']);
+eq([rs.personal.city, rs.personal.province, rs.links.linkedin, rs.links.website], ["St. John's", 'Newfoundland and Labrador', 'https://linkedin.com/in/asha-rao', 'https://asharao.dev']);
+eq(rs.education, [{ school: 'Memorial University of Newfoundland', degree: 'Master of Science', field: 'Computer Science', start: '2025-01', end: '2026-12', gpa: '4.0' }]);
+eq(rs.experience.map((e) => [e.title, e.company, e.start, e.end]), [['Software Developer (Co-op)', 'Enaimco', '2026-01', '2026-08'], ['Data Analyst', 'Sun Life Global Solutions', '2024-07', '2024-11']]);
+ok(rs.experience[0].description.endsWith('under 5 minutes.'), 'wrapped bullet joined'); eq(rs.skills, ['Java', 'Python', 'SQL']);
+
 const profile = {
-  personal: { firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com', phone: '+1 (709) 555-0100', address1: '1 Water St', city: "St. John's", province: 'Newfoundland and Labrador', postalCode: 'A1A 1A1', country: 'Canada' },
-  links: { linkedin: 'https://linkedin.com/in/asha' },
+  personal: { firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com', phone: '+1 (709) 555-0100', address1: '1 Water St', city: "St. John's", province: 'Newfoundland and Labrador', postalCode: 'A1A 1A1', country: 'Canada', dateOfBirth: '2001-04-09' },
+  links: { linkedin: 'https://linkedin.com/in/asha', twitter: 'https://x.com/asha' },
+  extraLinks: [{ label: 'Project', url: 'https://example.com/project' }],
   common: { workAuth: 'Yes', sponsorship: 'No', relocate: 'Yes', gender: 'Female', race: 'South Asian', veteran: 'No' },
   education: [{ school: 'Memorial University', degree: "Bachelor's", field: 'Computer Science', start: '2022-09', end: '2026-05' }],
-  experience: [{ title: 'Co-op Analyst', company: 'Acme', start: '2025-01', description: 'Built reports.' }],
+  experience: [{ title: 'Co-op Analyst', company: 'Acme', start: '2025-01', description: 'Built reports.' }, { title: 'Tutor', company: 'Memorial University', start: '2024-01' }],
   skills: ['Python', 'SQL'], custom: [], resumes: [],
 };
 const resume = { name: 'asha.pdf', type: 'application/pdf', data: Buffer.from('%PDF-1.4 test').toString('base64') };
 
+let dbg = null;
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const requests = [];
@@ -54,7 +87,7 @@ const resume = { name: 'asha.pdf', type: 'application/pdf', data: Buffer.from('%
   // ---- fill a sample form ----
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   page.on('request', (r) => { if (!r.url().startsWith('file:')) requests.push(r.url()); });
-  await page.goto('file://' + path.join(root, 'test/form.html'));
+  await page.goto('file://' + path.join(root, 'practice/index.html'));
   await page.evaluate(() => { window.__msgs = []; window.chrome = { runtime: { id: 'x', sendMessage: (m, cb) => { window.__msgs.push(m); cb && cb({ ok: true, saved: 1 }); } } }; });
   for (const f of ['content/rules.js', 'content/filler.js', 'content/panel.js']) await page.addScriptTag({ path: path.join(root, f) });
   const rep = await page.evaluate(async (d) => { const r = await window.__fillup.run(d); window.__fillupPanel.show(r); return r; }, { profile, resume });
@@ -63,9 +96,15 @@ const resume = { name: 'asha.pdf', type: 'application/pdf', data: Buffer.from('%
   eq(await val('fn'), 'Asha'); eq(await page.$eval('[name=lastName]', (e) => e.value), 'Rao');
   eq(await val('em'), 'asha@example.com'); eq(await val('ph'), '7095550100', 'phone reformatted after the form rejected it'); ok(/reformatted/.test(item(/Phone number/).detail));
   eq(await page.textContent('#pt'), 'Newfoundland and Labrador'); eq(await page.$eval('#pt-list', (e) => e.hidden), true);
-  ok(!item(/Language|English/), 'header dropdown ignored'); eq(await val('ci'), "St. John's");
+  ok(!item(/Language|English/), 'header dropdown ignored');
+  eq(await page.textContent('#eth-shown'), 'South Asian', 'widget-library dropdown picked'); eq(item(/^Ethnicity/).status, 'filled');
+  eq(await page.$eval('#gen2', (e) => e.value), 'Woman', 'hidden list set'); eq(item(/Gender identity/).status, 'check');
+  ok(/Ethnicity.*k-dropdown/.test(await page.evaluate(() => window.__fillup.describePage())), 'problem report lists the widget');
+  ok(!/Asha|Rao|709/.test(await page.evaluate(() => window.__fillup.describePage())), 'problem report holds no typed values'); eq(await val('ci'), "St. John's");
   eq(await val('pr'), 'NL'); eq(await val('co'), 'Canada'); eq(await val('li'), 'https://linkedin.com/in/asha');
-  eq(await val('pre'), 'keep me'); eq(await val('pw'), '');
+  eq(await val('pre'), 'FRIEND-2026'); eq(await val('pw'), '');
+  eq(await val('tw'), 'https://x.com/asha'); eq(await val('proj'), 'https://example.com/project'); eq(await val('projd'), '', 'a question about a project is not a link field');
+  eq(await val('yob'), '2001'); eq(await val('dob'), '2001-04-09');
   eq(await page.$eval('[name=auth][value="1"]', (e) => e.checked), true);
   eq(item(/legally entitled/).status, 'check');
   eq(await val('sp'), 'No');
@@ -83,14 +122,33 @@ const resume = { name: 'asha.pdf', type: 'application/pdf', data: Buffer.from('%
   eq(await page.$eval('#cl', (e) => e.files.length), 0);
   eq(await page.evaluate(() => window.__submitted), undefined, 'form must not be submitted');
   eq(rep.already, 2);
+  ok(/1 more job saved\. Click "\+ Add another job"/.test(rep.items.find((i) => i.kind === 'hint').detail), 'add-another hint');
+  eq(item(/Role Description/).long, true);
+  eq([item(/^First Name/).cat, item(/^Phone number/).cat, item(/School or University/).cat, item(/^Job Title/).cat, item(/legally entitled/).cat, item(/^Gender$/).cat, item(/Project link/).cat, item(/Resume\/CV/).cat],
+    ['About you', 'Contact and address', 'Education', 'Work experience', 'Application questions', 'Voluntary disclosures', 'Links', 'Documents']);
   await page.screenshot({ path: path.join(root, 'test/shot-form.png') });
+  // a second click reports Fillup's own work again, not "already had a value"
+  const rep2 = await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq([rep2.items.filter((i) => i.status !== 'none').length >= rep.items.filter((i) => i.status !== 'none').length - 3, rep2.already < 6], [true, true]);
+  eq(rep2.items.find((i) => /^First Name/.test(i.label)).status, 'filled');
   // learn, then undo
   await page.fill('#fav', 'Python');
   eq(await page.evaluate(() => window.__fillup.collectTyped()), [{ q: 'Favourite programming language', a: 'Python' }]);
   await page.evaluate(() => window.__fillup.undo());
-  eq(await val('fn'), ''); eq(await val('ge'), 'Select'); eq(await val('pre'), 'keep me');
+  eq(await val('fn'), ''); eq(await val('ge'), 'Select'); eq(await val('pre'), 'FRIEND-2026');
   eq(await page.$eval('#cv', (e) => e.files.length), 0);
   eq(await page.evaluate(() => window.__submitted), undefined);
+  // an AI suggestion is filled but always marked to check
+  await page.fill('#fav', '');
+  const vetId = (await page.evaluate((d) => window.__fillup.run(d), { profile, resume })).items.find((i) => /Favourite/.test(i.label)).fid;
+  eq(await page.evaluate((fid) => window.__fillup.fillOne(fid, 'Python', { status: 'check' }), vetId), { ok: true, shown: 'Python' });
+  eq(await page.$eval('#fav', (e) => e.getAttribute('data-fillup')), 'check');
+  await page.evaluate(() => window.__fillup.undo());
+  // answering an empty field from the panel
+  const favId = (await page.evaluate((d) => window.__fillup.run(d), { profile, resume })).items.find((i) => /Favourite/.test(i.label)).fid;
+  eq(await page.evaluate((fid) => window.__fillup.fillOne(fid, 'Rust'), favId), { ok: true, shown: 'Rust' });
+  eq(await val('fav'), 'Rust');
+  await page.fill('#fav', '');
   // saved answer is used on the next run
   profile.custom.push({ q: 'Favourite programming language', a: 'Python' });
   await page.fill('#fav', '');
@@ -100,27 +158,34 @@ const resume = { name: 'asha.pdf', type: 'application/pdf', data: Buffer.from('%
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
   await ctx.addInitScript(() => {
-    const get = () => JSON.parse(sessionStorage.getItem('s') || '{}');
-    window.chrome = { storage: { session: {
-      get: async (k) => ({ [k]: get()[k] }),
-      set: async (o) => sessionStorage.setItem('s', JSON.stringify(Object.assign(get(), o))),
-      remove: async (k) => { const s = get(); delete s[k]; sessionStorage.setItem('s', JSON.stringify(s)); },
-    } } };
+    const area = (store) => {
+      const get = () => JSON.parse(store.getItem('s') || '{}');
+      return {
+        get: async (k) => ({ [k]: get()[k] }),
+        set: async (o) => store.setItem('s', JSON.stringify(Object.assign(get(), o))),
+        remove: async (k) => { const s = get(); delete s[k]; store.setItem('s', JSON.stringify(s)); },
+      };
+    };
+    const keyed = (name) => ({ getItem: () => localStorage.getItem(name), setItem: (k, v) => localStorage.setItem(name, v), clear: () => localStorage.removeItem(name) });
+    window.chrome = { storage: { session: area(keyed('mock-session')), local: area(keyed('mock-local')) } };
   });
   const op = await ctx.newPage();
+  dbg = op;
   op.on('request', (r) => { if (!r.url().startsWith('file:')) requests.push(r.url()); });
   op.on('pageerror', (e) => { throw e; });
   await op.goto('file://' + path.join(root, 'options.html'));
   await op.waitForSelector('#gate:not([hidden])');
-  eq(await op.textContent('#gate-title'), 'Create your vault');
+  eq(await op.textContent('#gate-title'), 'Welcome to Fillup');
   await op.fill('#pass1', 'correct horse'); await op.fill('#pass2', 'different one'); await op.click('#gate-go');
   ok((await op.textContent('#gate-error')).includes('do not match'));
   await op.fill('#pass2', 'correct horse'); await op.click('#gate-go');
+  await op.waitForSelector('#start:not([hidden])');   // a new, empty profile offers the resume start
+  await op.click('#start-manual');
   await op.waitForSelector('#app:not([hidden])');
   const first = op.locator('section', { hasText: 'Personal details' }).locator('input').first();
   await first.fill('Asha');
   await op.locator('section', { hasText: 'Common questions' }).locator('select').first().selectOption('Yes');
-  await op.locator('section', { hasText: 'Résumés' }).locator('input[type=file]').setInputFiles({ name: 'cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF test') });
+  await op.locator('#s-resumes input[type=file]').nth(1).setInputFiles({ name: 'cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF test') });
   await op.waitForFunction(() => document.getElementById('saved').textContent.startsWith('Saved'));
   ok((await op.textContent('#sections')).includes('cv.pdf'));
   const raw = await op.evaluate(() => new Promise((res) => { const r = indexedDB.open('fillup'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').getAll(); g.onsuccess = () => res(JSON.stringify(g.result)); }; }));
@@ -146,8 +211,41 @@ const resume = { name: 'asha.pdf', type: 'application/pdf', data: Buffer.from('%
     return { changed, after, resName: res.name, oldWorks, restored: (await Vault.getProfile()).personal.firstName };
   });
   eq(round, { changed: true, after: 'Asha', resName: 'cv.pdf', oldWorks: true, restored: 'Asha' });
+  // "don't ask again": the vault stays open after the session key is gone, until it is locked
+  const stay = await op.evaluate(async () => {
+    await Vault.setStayUnlocked(true);
+    localStorage.removeItem('mock-session');
+    const kept = (await Vault.status()).unlocked;
+    await Vault.setStayUnlocked(false);
+    localStorage.removeItem('mock-session');
+    const asks = !(await Vault.status()).unlocked;
+    return { kept, asks };
+  });
+  eq(stay, { kept: true, asks: true });
+  const auto = await op.evaluate(async () => {
+    await Vault.unlock('correct horse');
+    await Vault.setAutoLock(15);
+    const fresh = (await Vault.status()).unlocked;
+    await chrome.storage.session.set({ fillupLastUse: Date.now() - 16 * 60000 });
+    const after = (await Vault.status()).unlocked;
+    await Vault.setAutoLock(0);
+    return { fresh, after };
+  });
+  eq(auto, { fresh: true, after: false });
 
   eq(requests, [], 'no network requests');
   await browser.close();
   console.log(`All ${pass} checks passed.`);
-})().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+})().catch(async (e) => {
+  console.error('FAILED:', e.message);
+  if (dbg) {
+    try {
+      console.error('page state:', JSON.stringify(await dbg.evaluate(() => ({
+        gate: !document.getElementById('gate').hidden, start: !document.getElementById('start').hidden, app: !document.getElementById('app').hidden,
+        gateTitle: document.getElementById('gate-title').textContent, gateError: document.getElementById('gate-error').textContent,
+        startMsg: document.getElementById('start-msg').textContent, saved: document.getElementById('saved').textContent, goDisabled: document.getElementById('gate-go').disabled,
+      }))));
+    } catch (err) { /* page gone */ }
+  }
+  process.exit(1);
+});

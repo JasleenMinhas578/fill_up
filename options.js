@@ -2,12 +2,23 @@
 (function () {
   const $ = (id) => document.getElementById(id);
 
+  const ICONS = { trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'] };
+  function icon(name) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor',
+      'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+    for (const d of ICONS[name]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.append(p); }
+    return svg;
+  }
+
   function h(tag, props, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
       if (v == null || v === false) continue;
       if (k === 'class') e.className = v;
       else if (k === 'text') e.textContent = v;
+      else if (k === 'icon') e.append(icon(v));
       else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
       else e.setAttribute(k, v === true ? '' : v);
     }
@@ -22,14 +33,17 @@
     ['preferredName', 'Preferred name'], ['email', 'Email', { type: 'email' }], ['phone', 'Phone', { type: 'tel' }],
     ['address1', 'Address line 1'], ['address2', 'Address line 2'], ['city', 'City'],
     ['province', 'Province / state'], ['postalCode', 'Postal / ZIP code'], ['country', 'Country'],
+    ['dateOfBirth', 'Date of birth', { type: 'date' }],
   ];
-  const LINKS = [['linkedin', 'LinkedIn URL', { type: 'url' }], ['github', 'GitHub URL', { type: 'url' }], ['website', 'Portfolio / website', { type: 'url' }]];
+  const LINKS = [['linkedin', 'LinkedIn URL', { type: 'url' }], ['github', 'GitHub URL', { type: 'url' }], ['website', 'Portfolio / website', { type: 'url' }],
+    ['twitter', 'X / Twitter URL', { type: 'url' }], ['instagram', 'Instagram URL', { type: 'url' }]];
   const COMMON = [
     ['workAuth', 'Legally authorized to work where you are applying?', { options: YN }],
     ['sponsorship', 'Need visa sponsorship now or in the future?', { options: YN }],
     ['over18', 'Are you 18 or older?', { options: YN }],
     ['relocate', 'Willing to relocate?', { options: YN }],
     ['previousEmployee', 'Worked for the employer before? (usual answer)', { options: YN }],
+    ['citizenship', 'Country of citizenship'],
     ['gender', 'Gender', { list: 'dl-gender' }],
     ['pronouns', 'Pronouns'],
     ['race', 'Race / ethnicity', { list: 'dl-race' }],
@@ -50,8 +64,33 @@
     ['description', 'Description', { textarea: true, wide: true }],
   ];
   const GENDERS = ['Male', 'Female', 'Non-binary', 'Prefer not to say'];
-  const RACES = ['Asian', 'South Asian', 'East Asian', 'Black or African American', 'Hispanic or Latino', 'Indigenous',
+  const RACES = ['Asian', 'South Asian', 'East Asian', 'Southeast Asian', 'Black or African American', 'Hispanic or Latino', 'Indigenous',
     'Middle Eastern', 'White', 'Two or more races', 'Prefer not to say'];
+
+  // Forms word ethnicity in many ways. This only offers the wordings most often
+  // used for people from a country; the person picks, and nothing is assumed.
+  const HERITAGE = [
+    [/^(india|pakistan|bangladesh|sri lanka|nepal|bhutan|maldives)$/, ['South Asian', 'Asian']],
+    [/^(china|japan|south korea|korea|taiwan|hong kong|mongolia)$/, ['East Asian', 'Asian']],
+    [/^(philippines|vietnam|thailand|indonesia|malaysia|singapore|myanmar|cambodia|laos)$/, ['Southeast Asian', 'Asian']],
+    [/^(nigeria|ghana|kenya|ethiopia|south africa|jamaica|haiti|uganda|tanzania|cameroon|senegal|zimbabwe)$/, ['Black']],
+    [/^(mexico|brazil|colombia|argentina|peru|chile|venezuela|ecuador|cuba|guatemala|dominican republic)$/, ['Hispanic or Latino']],
+    [/^(iran|iraq|egypt|saudi arabia|lebanon|syria|jordan|turkey|uae|united arab emirates|morocco|algeria|tunisia)$/, ['Middle Eastern']],
+  ];
+  let suggestHost = null;
+
+  function drawSuggest() {
+    if (!suggestHost || !profile) return;
+    const c = (profile.common.citizenship || '').trim();
+    const row = c && !profile.common.race ? HERITAGE.find((r) => r[0].test(c.toLowerCase())) : null;
+    if (!row) { suggestHost.replaceChildren(); return; }
+    const pick = (t) => () => { profile.common.race = t; queueSave(); render(); document.getElementById('s-common').scrollIntoView(); };
+    suggestHost.replaceChildren(h('div', { class: 'notice' },
+      h('h3', { text: 'Not sure what to put for ethnicity?' }),
+      h('p', { text: `Forms word it differently. People from ${c} are most often listed as ${row[1].join(' or ')}. Citizenship does not decide ethnicity, so choose what you identify as, or leave it blank. If a form only offers a broader group, Fillup picks that and flags it for you to check.` }),
+      h('div', { class: 'actions' }, row[1].map((t) => h('button', { type: 'button', text: t, onclick: pick(t) })),
+        h('button', { type: 'button', text: 'Prefer not to say', onclick: pick('Prefer not to say') }))));
+  }
 
   let profile = null;
   let saveTimer = null;
@@ -60,20 +99,34 @@
 
   let gateMode = 'create';
 
+  // The three setup steps shown during first run: passphrase, details, try it.
+  function steps(now) {
+    const order = ['pass', 'resume', 'try'];
+    $('setup-steps').hidden = !now;
+    for (const li of $('setup-steps').children) {
+      const i = order.indexOf(li.dataset.step), at = order.indexOf(now);
+      li.dataset.state = i < at ? 'done' : i === at ? 'now' : 'later';
+    }
+  }
+
   function gate(mode) {
     gateMode = mode;
     $('app').hidden = true;
+    $('start').hidden = true;
     $('gate').hidden = false;
     $('nav').replaceChildren();
     const create = mode === 'create';
-    $('gate-title').textContent = create ? 'Create your vault' : 'Unlock Fillup';
+    steps(create ? 'pass' : null);
+    $('gate-title').textContent = create ? 'Welcome to Fillup' : 'Unlock Fillup';
     $('gate-text').textContent = create
-      ? 'Choose a passphrase of at least 8 characters. It encrypts your profile on this computer. It cannot be recovered if you forget it, so write it down somewhere safe.'
-      : 'Enter your passphrase. You are asked once each time the browser starts.';
+      ? 'Save your details once, then fill job applications in one click. First, choose a passphrase of at least 8 characters. It locks your details on this computer and cannot be recovered, so write it down somewhere safe.'
+      : 'Enter your passphrase to use Fillup.';
     $('pass2-wrap').hidden = !create;
     $('pass2').required = create;
     $('gate-restore').hidden = !create;
-    $('gate-go').textContent = create ? 'Create vault' : 'Unlock';
+    $('gate-go').textContent = create ? 'Continue' : 'Unlock';
+    $('pass-hint').textContent = '';
+    Vault.stayUnlocked().then((on) => { $('stay').checked = on; });
     $('pass1').focus();
   }
 
@@ -88,6 +141,7 @@
     }
     $('gate-go').disabled = true;
     try {
+      await Vault.setStayUnlocked($('stay').checked);
       if (gateMode === 'create') await Vault.create(p1);
       else if (!(await Vault.unlock(p1))) {
         err.textContent = 'That passphrase is not right.';
@@ -103,6 +157,20 @@
     } finally {
       $('gate-go').disabled = false;
     }
+  });
+
+  // A plain-language strength hint while creating a passphrase.
+  function strength(p) {
+    if (!p) return '';
+    const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9\s]/].filter((r) => r.test(p)).length;
+    const words = p.trim().split(/\s+/).length;
+    if (p.length < 8) return 'Too short: use at least 8 characters.';
+    if (p.length >= 16 || (words >= 3 && p.length >= 12)) return 'Strong. Write it down somewhere safe.';
+    if (p.length >= 12 && kinds >= 2) return 'Good. A few more characters, or an extra word, makes it stronger.';
+    return 'Weak. Three or four unrelated words, like "lamp river orange cloud", are easy to remember and much stronger.';
+  }
+  $('pass1').addEventListener('input', () => {
+    $('pass-hint').textContent = gateMode === 'create' ? strength($('pass1').value) : '';
   });
 
   $('show-pass').addEventListener('change', (ev) => {
@@ -125,6 +193,7 @@
     clearTimeout(saveTimer);
     $('saved').textContent = 'Saving…';
     drawNav();
+    drawSuggest();
     saveTimer = setTimeout(saveNow, 500);
   }
 
@@ -138,6 +207,71 @@
     } catch (e) {
       $('saved').textContent = 'Not saved: Fillup is locked. Reload this page and unlock.';
     }
+  }
+
+  // ---------- starting from a resume ----------
+
+  // Reads a resume on this computer and merges what it finds into the profile:
+  // blank fields are filled, and empty lists (schools, jobs, skills) are set.
+  async function importResume(file) {
+    const { draft, notes } = FillupResume.parse(await FillupResume.readFile(file));
+    const added = [];
+    for (const k of ['personal', 'links']) {
+      for (const [a, b] of Object.entries(draft[k])) if (b && !profile[k][a]) profile[k][a] = b;
+    }
+    for (const [k, word] of [['education', 'school'], ['experience', 'job'], ['skills', 'skill']]) {
+      if (!draft[k].length) continue;
+      if (profile[k].length) { added.push(`kept your existing ${word}s`); continue; }
+      profile[k] = draft[k];
+      added.push(`${draft[k].length} ${word}${draft[k].length === 1 ? '' : 's'}`);
+    }
+    if (!profile.resumes.some((r) => r.name === file.name && r.size === file.size)) {
+      const id = await Vault.addResume(file.name, file.type, await file.arrayBuffer());
+      profile.resumes.push({ id, name: file.name, size: file.size });
+      if (!profile.defaultResumeId) profile.defaultResumeId = id;
+    }
+    profile.started = true;
+    profile.draft = { file: file.name, found: added, notes };
+    await saveNow();
+  }
+
+  function startScreen() {
+    steps('resume');
+    $('gate').hidden = true;
+    $('app').hidden = true;
+    $('start').hidden = false;
+    $('nav').replaceChildren();
+  }
+
+  $('start-file').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    const msg = $('start-msg');
+    msg.textContent = 'Reading your resume on this computer…';
+    try {
+      await importResume(f);
+      msg.textContent = '';
+      await app();
+    } catch (e) {
+      msg.textContent = e.message || 'That file could not be read.';
+    }
+  });
+
+  $('start-manual').addEventListener('click', async () => {
+    profile.started = true;
+    await saveNow();
+    await app();
+  });
+
+  function draftNotice() {
+    const d = profile.draft;
+    if (!d) return null;
+    return h('div', { class: 'notice', role: 'status' },
+      h('h3', { text: `Draft made from ${d.file}` }),
+      h('p', { text: (d.found.length ? `Fillup read ${d.found.join(', ')}. ` : '') + 'It reads resumes with simple rules, so go through each section and correct anything it got wrong. Every field below can be edited.' }),
+      d.notes.length ? h('ul', {}, d.notes.map((n) => h('li', { text: n }))) : null,
+      h('div', { class: 'actions' }, h('button', { type: 'button', text: 'Done checking', onclick: () => { delete profile.draft; queueSave(); render(); } })));
   }
 
   // ---------- form pieces ----------
@@ -167,12 +301,102 @@
     function draw() {
       body.replaceChildren(...arr.map((item, i) => h('div', { class: 'entry' },
         h('div', { class: 'entry-head' }, `${noun} ${i + 1}`,
-          h('button', { class: 'small danger', type: 'button', text: 'Remove', onclick: () => { arr.splice(i, 1); draw(); queueSave(); } })),
+          h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Remove', 'aria-label': 'Remove', onclick: () => { arr.splice(i, 1); draw(); queueSave(); } })),
         h('div', { class: 'grid' }, defs.map((d) => field(item, d[0], d[1], d[2]))))));
     }
     draw();
     return h('section', {}, h('h2', { text: title }), h('p', { class: 'hint', text: hint }), body,
       h('div', { class: 'actions' }, h('button', { type: 'button', text: 'Add ' + noun.toLowerCase(), onclick: () => { arr.push({}); draw(); } })));
+  }
+
+  function linksSection() {
+    const body = h('div');
+    function draw() {
+      body.replaceChildren(...profile.extraLinks.map((l, i) => {
+        const name = h('input', { type: 'text', 'aria-label': 'Link name', placeholder: 'Name, e.g. Project, Kaggle, Behance', list: 'dl-links' });
+        const url = h('input', { type: 'url', 'aria-label': 'Link address', placeholder: 'https://' });
+        name.value = l.label || '';
+        url.value = l.url || '';
+        name.addEventListener('input', () => { l.label = name.value.trim(); queueSave(); });
+        url.addEventListener('input', () => { l.url = url.value.trim(); queueSave(); });
+        return h('div', { class: 'row' }, h('div', { class: 'grow' }, name), h('div', { class: 'grow' }, url),
+          h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Remove', 'aria-label': 'Remove', onclick: () => { profile.extraLinks.splice(i, 1); draw(); queueSave(); } }));
+      }));
+    }
+    draw();
+    return h('section', {}, h('h2', { text: 'Links' }),
+      h('div', { class: 'grid' }, LINKS.map((d) => field(profile.links, d[0], d[1], d[2]))),
+      h('p', { class: 'hint', text: 'More links: give each a name. Fillup uses it when a form asks for a link with that name, such as "Project link".' }),
+      h('datalist', { id: 'dl-links' }, ['Project', 'Kaggle', 'Behance', 'Dribbble', 'Medium', 'YouTube', 'LeetCode', 'Stack Overflow', 'Google Scholar', 'Blog'].map((v) => h('option', { value: v }))),
+      body,
+      h('div', { class: 'actions' }, h('button', { type: 'button', text: 'Add another link', onclick: () => { profile.extraLinks.push({ label: '', url: '' }); draw(); } })));
+  }
+
+  // ---------- local AI model ----------
+
+  let AI = null;        // messages to the hidden AI page (lib/ai-client.js)
+  let aiState = null;   // last known { supported, downloaded, loaded, reason }
+  let aiRefresh = () => {};
+
+  async function ai() {
+    if (!AI) {
+      AI = globalThis.FillupAI;
+      AI.onIdle(() => aiRefresh());
+    }
+    return AI;
+  }
+
+  function aiSection() {
+    const stateLine = h('p', { role: 'status' });
+    const bar = h('progress', { max: '1', value: '0', hidden: true, 'aria-label': 'Model download progress' });
+    const detail = h('p', { class: 'hint' });
+    const get = h('button', { class: 'primary', type: 'button', text: 'Download AI model' });
+    const free = h('button', { type: 'button', text: 'Free memory now', hidden: true });
+    const del = h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Delete the downloaded model', 'aria-label': 'Delete the downloaded model', hidden: true });
+
+    aiRefresh = async () => {
+      try {
+        aiState = await (await ai()).status();
+      } catch (e) {
+        aiState = { supported: false, downloaded: false, loaded: false, reason: 'The AI model could not be started: ' + e.message };
+      }
+      const st = aiState;
+      stateLine.textContent = !st.supported ? st.reason
+        : st.loaded ? 'The model is loaded and ready. It unloads by itself after 30 minutes without use.'
+          : st.downloaded ? 'The model is downloaded. It loads when you use an AI feature and unloads after 30 minutes without use.'
+            : 'The model is not downloaded yet.';
+      get.hidden = !st.supported || st.downloaded;
+      free.hidden = !st.loaded;
+      $('ai-free').hidden = !st.loaded;
+      del.hidden = !st.downloaded;
+    };
+
+    get.addEventListener('click', async () => {
+      get.disabled = true;
+      bar.hidden = false;
+      detail.textContent = 'Starting the download…';
+      try {
+        await (await ai()).load((p, text) => { bar.value = p || 0; detail.textContent = text || ''; });
+        detail.textContent = 'Download finished.';
+      } catch (e) {
+        detail.textContent = 'The model could not be downloaded or started: ' + (e.message || e);
+      }
+      bar.hidden = true;
+      get.disabled = false;
+      aiRefresh();
+    });
+    free.addEventListener('click', async () => { await (await ai()).unload(); aiRefresh(); });
+    del.addEventListener('click', async () => {
+      if (!confirm('Delete the downloaded AI model from this computer? You can download it again later.')) return;
+      await (await ai()).remove();
+      detail.textContent = 'The model was deleted.';
+      aiRefresh();
+    });
+
+    setTimeout(aiRefresh, 400);
+    return h('section', {}, h('h2', { text: 'AI model' }),
+      h('p', { class: 'hint', text: 'An optional small AI model (Qwen3 0.6B) that runs on this computer. It suggests skills from your experience, answers form questions Fillup does not recognise (always flagged for you to check), and drafts answers to open questions. Downloading it is the only time Fillup connects to the internet: it fetches the model’s data (about 500 MB) from Hugging Face and sends nothing about you. After that it works offline.' }),
+      stateLine, bar, detail, h('div', { class: 'actions' }, get, free, del));
   }
 
   function skillsSection() {
@@ -182,7 +406,71 @@
       profile.skills = ta.value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
       queueSave();
     });
-    return h('section', {}, h('h2', { text: 'Skills' }), h('p', { class: 'hint', text: 'Separate skills with commas.' }), ta);
+
+    const msg = h('p', { class: 'hint', role: 'status' });
+    const ideas = h('div');
+    const ask = h('button', { type: 'button', text: 'Suggest skills from my experience' });
+    const has = (s) => profile.skills.some((x) => x.toLowerCase() === s.toLowerCase());
+
+    function chips(title, note, list) {
+      if (!list.length) return null;
+      const row = h('div', { class: 'chips' });
+      for (const s of list) {
+        const b = h('button', { type: 'button', class: 'chip', text: '+ ' + s, title: 'Add to your skills', onclick: () => {
+          if (!has(s)) profile.skills.push(s);
+          ta.value = profile.skills.join(', ');
+          b.remove();
+          queueSave();
+        } });
+        row.append(b);
+      }
+      return h('div', { class: 'idea-group' }, h('h3', { text: title }), h('p', { class: 'hint', text: note }), row);
+    }
+
+    ask.addEventListener('click', async () => {
+      const source = profile.experience.map((e) => [e.title, e.company, e.description].filter(Boolean).join('\n'))
+        .concat(profile.education.map((e) => [e.degree, e.field].filter(Boolean).join(' in '))).filter(Boolean).join('\n\n');
+      if (source.length < 40) { msg.textContent = 'Add your experience first: the suggestions are drawn from it.'; return; }
+      if (!aiState) await aiRefresh();
+      if (!aiState.supported) { msg.textContent = aiState.reason; return; }
+      // First use: the model is fetched once. This is Fillup's only download, so it asks first.
+      const firstTime = !aiState.downloaded;
+      if (firstTime && !confirm('Fillup needs its AI model for this. It downloads once (about 500 MB) from Hugging Face, sends nothing about you, and then works offline. Download it now?')) return;
+      ask.disabled = true;
+      ideas.replaceChildren();
+      msg.textContent = firstTime ? 'Downloading the AI model. This happens only once…'
+        : 'Reading your experience on this computer. Loading the model can take a minute…';
+      try {
+        const AIm = await ai();
+        await AIm.load((p, text) => {
+          msg.textContent = (firstTime ? `Downloading the AI model: ${Math.round((p || 0) * 100)}%. ` : 'Loading the model… ') + (text || '');
+        });
+        msg.textContent = 'Thinking…';
+        const seen = new Set();
+        const fresh = (await AIm.suggestSkills(source)).filter((s) => {
+          const k = s.toLowerCase();
+          if (seen.has(k) || has(s)) return false;
+          seen.add(k);
+          return true;
+        });
+        // A skill named word for word in your experience is solid; anything else is the model's inference.
+        const text = ' ' + source.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ') + ' ';
+        const named = fresh.filter((s) => text.includes(' ' + s.toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').trim() + ' '));
+        const implied = fresh.filter((s) => !named.includes(s)).slice(0, 10);
+        ideas.replaceChildren(...[
+          chips('Named in your experience', 'These appear in your job descriptions but not in your skills list.', named),
+          chips('Suggested by the model', 'The model inferred these. Add one only if you can speak to it in an interview.', implied),
+        ].filter(Boolean));
+        msg.textContent = fresh.length ? 'Click a skill to add it.' : 'The model found nothing new to suggest.';
+      } catch (e) {
+        msg.textContent = 'The model could not run: ' + (e.message || e);
+      }
+      ask.disabled = false;
+      aiRefresh();
+    });
+
+    return h('section', {}, h('h2', { text: 'Skills' }), h('p', { class: 'hint', text: 'Separate skills with commas.' }), ta,
+      h('div', { class: 'actions' }, ask), msg, ideas);
   }
 
   function resumeSection() {
@@ -194,9 +482,9 @@
         radio.checked = profile.defaultResumeId === r.id;
         radio.addEventListener('change', () => { profile.defaultResumeId = r.id; queueSave(); });
         return h('div', { class: 'row' },
-          h('label', { class: 'radio', title: 'Attach this one when a form asks for a résumé' }, radio, 'Use'),
+          h('label', { class: 'radio', title: 'Attach this one when a form asks for a resume' }, radio, 'Use'),
           h('span', { class: 'grow', text: `${r.name} (${size(r.size)})` }),
-          h('button', { class: 'small danger', type: 'button', text: 'Remove', onclick: async () => {
+          h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Remove', 'aria-label': 'Remove', onclick: async () => {
             await Vault.deleteResume(r.id);
             profile.resumes = profile.resumes.filter((x) => x.id !== r.id);
             if (profile.defaultResumeId === r.id) profile.defaultResumeId = profile.resumes[0] ? profile.resumes[0].id : null;
@@ -204,7 +492,7 @@
             await saveNow();
           } }));
       }));
-      if (!profile.resumes.length) body.append(h('p', { class: 'hint', text: 'No résumé saved yet.' }));
+      if (!profile.resumes.length) body.append(h('p', { class: 'hint', text: 'No resume saved yet.' }));
     }
     const pick = h('input', { type: 'file', accept: '.pdf,.doc,.docx,.rtf,.txt', hidden: true });
     pick.addEventListener('change', async () => {
@@ -218,10 +506,30 @@
       draw();
       await saveNow();
     });
+    const readMsg = h('p', { class: 'hint', role: 'status' });
+    const read = h('input', { type: 'file', accept: '.pdf,.docx,.txt', hidden: true });
+    read.addEventListener('change', async () => {
+      const f = read.files[0];
+      read.value = '';
+      if (!f) return;
+      readMsg.textContent = 'Reading the resume on this computer…';
+      try {
+        await importResume(f);
+        render();
+        document.getElementById('sections').scrollIntoView();
+      } catch (e) {
+        readMsg.textContent = e.message || 'That file could not be read.';
+      }
+    });
     draw();
-    return h('section', {}, h('h2', { text: 'Résumés' }),
-      h('p', { class: 'hint', text: 'Keep one per kind of job. The one marked "Use" is attached when a form has a résumé upload.' }),
-      body, h('div', { class: 'actions' }, h('label', { class: 'btn' }, 'Add résumé', pick)));
+    return h('section', {}, h('h2', { text: 'Start with your resume' }),
+      h('p', { class: 'hint', text: 'Fillup reads your resume on this computer and fills the blank parts of this page from it. Then add whatever it missed. Nothing on this page is required: fill in only what you want typed for you.' }),
+      h('div', { class: 'actions' },
+        h('label', { class: 'btn primary', title: 'Fills blank fields and empty sections; never overwrites what you typed' }, 'Fill my profile from a resume', read),
+        h('label', { class: 'btn', title: 'Saves the file for resume uploads without reading it' }, 'Add a resume for uploads only', pick)),
+      readMsg,
+      h('p', { class: 'hint', text: 'Saved resumes. The one marked "Use" is attached when a form has a resume upload. Keep one per kind of job.' }),
+      body);
   }
 
   function customSection() {
@@ -235,12 +543,12 @@
         q.addEventListener('input', () => { c.q = q.value.trim(); queueSave(); });
         a.addEventListener('input', () => { c.a = a.value.trim(); queueSave(); });
         return h('div', { class: 'row' }, h('div', { class: 'grow' }, q), h('div', { class: 'grow' }, a),
-          h('button', { class: 'small danger', type: 'button', text: 'Remove', onclick: () => { profile.custom.splice(i, 1); draw(); queueSave(); } }));
+          h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Remove', 'aria-label': 'Remove', onclick: () => { profile.custom.splice(i, 1); draw(); queueSave(); } }));
       }));
     }
     draw();
     return h('section', {}, h('h2', { text: 'Saved answers' }),
-      h('p', { class: 'hint', text: 'Answers to questions Fillup did not know. It adds to this list when you click "Save answers I typed" on a form.' }),
+      h('p', { class: 'hint', text: 'Answers to questions Fillup did not know. It adds to this list when you answer a question in the report panel with "Remember" ticked.' }),
       body, h('div', { class: 'actions' }, h('button', { type: 'button', text: 'Add answer', onclick: () => { profile.custom.push({ q: '', a: '' }); draw(); } })));
   }
 
@@ -266,7 +574,8 @@
           if (!d[k] || typeof d[k] !== 'object') continue;
           for (const [a, b] of Object.entries(d[k])) if (typeof b === 'string' && b.trim()) profile[k][a] = b.trim();
         }
-        for (const k of ['education', 'experience', 'skills', 'custom']) if (Array.isArray(d[k]) && d[k].length) profile[k] = d[k];
+        for (const k of ['education', 'experience', 'skills', 'custom', 'extraLinks']) if (Array.isArray(d[k]) && d[k].length) profile[k] = d[k];
+        profile.started = true;
         await saveNow();
         render();
         $('saved').textContent = 'Profile data imported and saved.';
@@ -276,6 +585,22 @@
     });
     const oldP = h('input', { type: 'password', autocomplete: 'off' });
     const newP = h('input', { type: 'password', autocomplete: 'off', minlength: '8' });
+    const stay = h('input', { type: 'checkbox' });
+    Vault.stayUnlocked().then((on) => { stay.checked = on; });
+    stay.addEventListener('change', async () => {
+      await Vault.setStayUnlocked(stay.checked);
+      msg.textContent = stay.checked
+        ? 'Fillup will stay unlocked on this computer. Your profile is still encrypted on disk, but anyone who can use this browser can open it.'
+        : 'Fillup will ask for your passphrase each time the browser starts.';
+    });
+    const autoLock = h('select', {}, [['0', 'Never'], ['15', '15 minutes unused'], ['30', '30 minutes unused'], ['60', '1 hour unused'], ['240', '4 hours unused'], ['1440', '1 day (24 hours) unused']]
+      .map(([v, t]) => h('option', { value: v, text: t })));
+    Vault.autoLockMinutes().then((m) => { autoLock.value = String(m || 0); });
+    autoLock.addEventListener('change', async () => {
+      await Vault.setAutoLock(autoLock.value);
+      msg.textContent = autoLock.value === '0' ? 'Fillup will not lock by itself.'
+        : `Fillup will lock after ${autoLock.selectedOptions[0].textContent}. Your passphrase unlocks it again.`;
+    });
     const showP = h('input', { type: 'checkbox' });
     showP.addEventListener('change', () => { oldP.type = newP.type = showP.checked ? 'text' : 'password'; });
     const change = h('button', { type: 'button', text: 'Change passphrase', onclick: async () => {
@@ -300,6 +625,8 @@
         } }),
         h('label', { class: 'btn' }, 'Restore backup', imp),
         h('label', { class: 'btn', title: 'Load details from a plain JSON file' }, 'Import profile data', plain)),
+      h('div', { class: 'actions' }, h('label', { class: 'radio' }, stay, "Don't ask for my passphrase on this computer")),
+      h('div', { class: 'grid' }, h('label', {}, 'Lock automatically after', autoLock)),
       h('div', { class: 'grid' }, h('label', {}, 'Current passphrase', oldP), h('label', {}, 'New passphrase', newP)),
       h('div', { class: 'actions' }, h('label', { class: 'radio' }, showP, 'Show passphrases')),
       h('div', { class: 'actions' }, change), msg);
@@ -314,35 +641,81 @@
       h('span', { text: d.label }), h('i'), d.count ? h('b', { text: d.count() }) : null)));
   }
 
+  const openPractice = () => chrome.tabs.create({ url: chrome.runtime.getURL('practice/index.html') });
+
+  // Getting started: what is done and what is next, until the person hides it.
+  async function guide() {
+    const local = chrome.storage.local;
+    const flags = await local.get(['fillupGuideHidden', 'fillupPracticed', 'fillupFilledReal']);
+    if (flags.fillupGuideHidden) return null;
+    let pinned = false;
+    try { pinned = !!(chrome.action && (await chrome.action.getUserSettings()).isOnToolbar); } catch (e) { /* older Chrome */ }
+    const p = profile.personal;
+    const items = [
+      { done: !!(p.firstName && p.email), title: 'Add your details', hint: 'Your name and email are enough to start. Everything else is optional.',
+        go: ['Add details', () => document.getElementById('s-personal').scrollIntoView()] },
+      { done: pinned, title: 'Pin Fillup to your toolbar', hint: 'Click the puzzle piece at the top right of Chrome, then the pin next to Fillup.' },
+      { done: !!flags.fillupPracticed, title: 'Try the practice application', hint: 'A realistic job form where nothing is sent anywhere. Fill it with one click.',
+        go: ['Open it', openPractice] },
+      { done: !!flags.fillupFilledReal, title: 'Fill a real application', hint: 'Open any job application, then click the Fillup icon or press Alt+Shift+F.' },
+    ];
+    const left = items.filter((i) => !i.done).length;
+    const hide = h('button', { class: 'link-btn', type: 'button', text: 'Hide', onclick: async () => { await local.set({ fillupGuideHidden: true }); render(); } });
+    return h('div', { class: 'guide' },
+      h('div', { class: 'guide-head' }, h('h2', { text: left ? 'Get started' : 'You are all set' }), h('span', { class: 'hint', text: left ? `${4 - left} of 4 done` : 'Happy applying!' }), hide),
+      h('ol', {}, items.map((i) => h('li', { class: i.done ? 'done' : null },
+        h('span', { class: 'tick', 'aria-hidden': 'true', text: i.done ? '✓' : '' }),
+        h('b', { text: i.title }),
+        i.go && !i.done ? h('button', { class: 'go', type: 'button', text: i.go[0], onclick: i.go[1] }) : null,
+        h('p', { class: 'hint', text: (i.done ? 'Done. ' : '') + i.hint })))));
+  }
+
   function render() {
     const lists = [h('datalist', { id: 'dl-gender' }, GENDERS.map((g) => h('option', { value: g }))),
       h('datalist', { id: 'dl-race' }, RACES.map((g) => h('option', { value: g })))];
     const of = (obj, defs) => () => `${defs.filter((d) => obj[d[0]]).length}/${defs.length}`;
     const n = (key) => () => String(profile[key].length);
     navDefs = [
+      { id: 'resumes', label: 'Resume', el: resumeSection(), count: n('resumes') },
       { id: 'personal', label: 'Personal', el: simpleSection('Personal details', null, profile.personal, PERSONAL), count: of(profile.personal, PERSONAL) },
-      { id: 'links', label: 'Links', el: simpleSection('Links', null, profile.links, LINKS), count: of(profile.links, LINKS) },
-      { id: 'common', label: 'Common questions', el: simpleSection('Common questions', 'All optional. Anything left blank is left empty on forms and listed as not filled.', profile.common, COMMON, lists), count: of(profile.common, COMMON) },
+      { id: 'links', label: 'Links', el: linksSection(), count: () => `${LINKS.filter((d) => profile.links[d[0]]).length + profile.extraLinks.filter((l) => l.url).length}/${LINKS.length + profile.extraLinks.length}` },
+      { id: 'common', label: 'Common questions', el: h('section', {}, ...simpleSection('Common questions', 'All optional. Anything left blank is left empty on forms and listed as not filled.', profile.common, COMMON, lists).childNodes, suggestHost = h('div')), count: of(profile.common, COMMON) },
       { id: 'education', label: 'Education', el: listSection('Education', 'Most recent first.', profile.education, EDUCATION, 'School'), count: n('education') },
       { id: 'experience', label: 'Experience', el: listSection('Experience', 'Most recent first.', profile.experience, EXPERIENCE, 'Job'), count: n('experience') },
       { id: 'skills', label: 'Skills', el: skillsSection(), count: n('skills') },
-      { id: 'resumes', label: 'Résumés', el: resumeSection(), count: n('resumes') },
       { id: 'custom', label: 'Saved answers', el: customSection(), count: n('custom') },
+      { id: 'ai', label: 'AI model', el: aiSection() },
       { id: 'backup', label: 'Backup and security', el: backupSection() },
     ];
     for (const d of navDefs) d.el.id = 's-' + d.id;
-    $('sections').replaceChildren(...navDefs.map((d) => d.el));
+    $('sections').replaceChildren(...[draftNotice(), ...navDefs.map((d) => d.el)].filter(Boolean));
     drawNav();
+    drawSuggest();
+    guide().then((g) => { if (g) $('sections').prepend(g); }).catch(() => {});
   }
 
   async function app() {
     profile = await Vault.getProfile();
     for (const k of ['personal', 'links', 'common']) profile[k] = profile[k] || {};
-    for (const k of ['education', 'experience', 'skills', 'custom', 'resumes']) profile[k] = profile[k] || [];
+    for (const k of ['education', 'experience', 'skills', 'custom', 'extraLinks', 'resumes']) profile[k] = profile[k] || [];
+    const empty = !profile.started && !Object.values(profile.personal).some(Boolean) && !profile.education.length && !profile.experience.length;
+    if (empty) { startScreen(); return; }
+    steps(null);
     $('gate').hidden = true;
+    $('start').hidden = true;
     $('app').hidden = false;
     render();
   }
+
+  $('save').addEventListener('click', async () => {
+    await saveNow();
+  });
+
+  $('ai-free').addEventListener('click', async () => {
+    if (AI) await AI.unload();
+    await aiRefresh();
+    $('saved').textContent = 'AI memory freed.';
+  });
 
   $('lock').addEventListener('click', async () => {
     if (saveTimer) await saveNow();
@@ -357,6 +730,12 @@
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
     try { await app(); } catch (e) { location.reload(); }
   });
+
+  FillupTheme.mount($('theme-slot'));
+  if (globalThis.chrome && chrome.tabs) {
+    $('theme-slot').parentElement.after(h('div', { class: 'appearance' }, h('p', { text: 'Practice' }),
+      h('button', { type: 'button', text: 'Open the practice application', onclick: openPractice })));
+  }
 
   (async () => {
     const st = await Vault.status();

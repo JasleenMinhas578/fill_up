@@ -1,0 +1,24 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Playwright is installed globally, so the repository folder stays loadable
+      # as an unpacked extension (Chrome rejects folders containing node_modules files that start with "_").
+      - name: Install Playwright
+        run: npm install -g playwright@1
+      - name: Rules, resume reader, form fill and vault
+        run: NODE_PATH="$(npm root -g)" CHROME="$(command -v google-chrome)" xvfb-run -a node test/run.js
+      - name: The real extension
+        run: NODE_PATH="$(npm root -g)" CHROME="$(command -v google-chrome)" xvfb-run -a node test/extension.js
+      - name: The practice application, end to end
+        run: NODE_PATH="$(npm root -g)" CHROME="$(command -v google-chrome)" xvfb-run -a node test/screenshots.js

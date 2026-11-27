@@ -1,0 +1,76 @@
+// End-to-end test in the real extension: node test/extension.js
+// Loads this folder as an unpacked extension and builds a profile from the sample resumes.
+const { chromium } = require('playwright');
+const path = require('path');
+const assert = require('assert');
+const os = require('os');
+const fs = require('fs');
+const root = path.resolve(__dirname, '..');
+
+async function fresh(file) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fillup-'));
+  const ctx = await chromium.launchPersistentContext(dir, {
+    executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: false,
+    args: ['--headless=new', '--no-sandbox', `--disable-extensions-except=${root}`, `--load-extension=${root}`],
+  });
+  const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 10000 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const outside = [];
+  page.on('request', (r) => { if (!r.url().startsWith('chrome-extension://') && !r.url().startsWith('blob:')) outside.push(r.url()); });
+  await page.goto(`chrome-extension://${sw.url().split('/')[2]}/options.html`);
+  await page.waitForSelector('#gate:not([hidden])');
+  await page.fill('#pass1', 'correct horse'); await page.fill('#pass2', 'correct horse'); await page.click('#gate-go');
+  await page.waitForSelector('#start:not([hidden])');
+  await page.setInputFiles('#start-file', path.join(root, 'test', file));
+  await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
+  const profile = await page.evaluate(() => Vault.getProfile());
+  return { ctx, page, profile, errors, outside };
+}
+
+(async () => {
+  let t = await fresh('sample-resume.pdf');
+  let p = t.profile;
+  assert.deepStrictEqual([p.personal.firstName, p.personal.lastName, p.personal.email, p.personal.phone], ['Asha', 'Rao', 'asha.rao@example.com', '+1 (709) 555-0100']);
+  assert.deepStrictEqual([p.personal.city, p.links.linkedin, p.links.github], ["St. John's", 'https://linkedin.com/in/asha-rao', 'https://github.com/asharao']);
+  assert.deepStrictEqual(p.education.map((e) => [e.school, e.degree, e.field, e.start, e.end, e.gpa]), [
+    ['Memorial University of Newfoundland', 'Master of Science', 'Computer Science', '2025-01', '2026-12', '4.0'],
+    ['Chandigarh University', 'Bachelor of Engineering', 'Computer Science', '2020-09', '2024-06', '9.01/10']]);
+  assert.deepStrictEqual(p.experience.map((e) => [e.title, e.company, e.location, e.start, e.end]), [
+    ['Software Developer (Co-op)', 'Enaimco', "St. John's, NL", '2026-01', '2026-08'],
+    ['Data Analyst', 'Sun Life Global Solutions', 'Gurgaon, India', '2024-07', '2024-11']]);
+  assert.ok(/to under 5 minutes\.\n/.test(p.experience[0].description), 'wrapped bullet joined: ' + p.experience[0].description);
+  assert.deepStrictEqual(p.skills, ['Java', 'TypeScript', 'Python', 'SQL', 'React', 'Next.js']);
+  assert.deepStrictEqual([p.resumes.length, p.resumes[0].name, p.defaultResumeId === p.resumes[0].id], [1, 'sample-resume.pdf', true]);
+  assert.ok((await t.page.textContent('.notice')).includes('Draft made from sample-resume.pdf'));
+  // the draft is editable like any other profile data
+  const first = t.page.locator('#s-personal input').first();
+  assert.strictEqual(await first.inputValue(), 'Asha');
+  await first.fill('Aasha');
+  await t.page.waitForFunction(() => document.getElementById('saved').textContent.startsWith('Saved'));
+  assert.strictEqual((await t.page.evaluate(() => Vault.getProfile())).personal.firstName, 'Aasha');
+  await t.page.screenshot({ path: path.join(root, 'test', 'shot-draft.png') });
+  await t.page.click('.notice button');
+  assert.strictEqual(await t.page.locator('.notice').count(), 0);
+  // the profile page reaches the model through the hidden AI page
+  const ai = await t.page.evaluate(() => FillupAI.status());
+  assert.deepStrictEqual([ai.ok, typeof ai.supported, ai.downloaded, ai.loaded], [true, 'boolean', false, false]);
+  const pages = t.ctx.backgroundPages().length + (await (t.ctx.serviceWorkers()[0]).evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length));
+  assert.ok(pages >= 1, 'hidden AI page is open');
+  await t.page.waitForTimeout(500);
+  assert.ok(/downloaded|could not|WebGPU|graphics/i.test(await t.page.textContent('#s-ai p[role=status]')), 'AI status shown');
+  assert.deepStrictEqual([t.errors, t.outside], [[], []], 'no page errors and no outside requests');
+  await t.ctx.close();
+
+  t = await fresh('sample-resume.docx');
+  p = t.profile;
+  assert.deepStrictEqual([p.personal.firstName, p.personal.lastName, p.personal.email, p.personal.phone], ['Jordan', 'Lee', 'jordan.lee@example.com', '(705) 555-0199']);
+  assert.deepStrictEqual([p.personal.address1, p.personal.city, p.personal.province, p.personal.postalCode], ['104 Yorkshire Dr', 'Barrie', 'Ontario', 'L9J 1B4']);
+  assert.deepStrictEqual(p.experience.map((e) => [e.title, e.company, e.start, e.end, e.description]), [['Junior Developer', 'Acme Corp', '2023-05', '', 'Wrote APIs for the billing system.\nFixed bugs.']]);
+  assert.deepStrictEqual(p.education.map((e) => [e.school, e.degree, e.field]), [['University of Toronto', 'B.Sc.', 'Computer Science']]);
+  assert.deepStrictEqual(p.skills, ['Python', 'JavaScript', 'Git', 'Docker']);
+  assert.deepStrictEqual([t.errors, t.outside], [[], []]);
+  await t.ctx.close();
+  console.log('Extension resume tests passed.');
+})().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });

@@ -70,12 +70,12 @@ A side panel with three lists. Clicking an item jumps to the field.
 
 Some forms (Workday, used by TD and other large employers) have a skills box where you type, wait for suggestions and pick one. The extension does this for each stored skill, choosing the closest suggestion ("JS" to "JavaScript"). Skills with no match are reported.
 
-### 3.6 Résumés
+### 3.6 Resumes
 
-- **Import:** upload a PDF or Word résumé. It is parsed in the browser. The model drafts a profile, asks about unclear items (missing end date, two phone numbers), and the person confirms before anything is saved.
-- **Library:** keep several résumés ("Data analyst", "Software dev") and choose which to attach per application.
-- **Tailored upload:** add a new résumé from the fill panel. The extension asks whether to update the profile or only attach the file.
-- **Re-import:** a new résumé shows differences against the saved profile instead of overwriting it.
+- **Import:** upload a PDF or Word resume. It is parsed in the browser. The model drafts a profile, asks about unclear items (missing end date, two phone numbers), and the person confirms before anything is saved.
+- **Library:** keep several resumes ("Data analyst", "Software dev") and choose which to attach per application.
+- **Tailored upload:** add a new resume from the fill panel. The extension asks whether to update the profile or only attach the file.
+- **Re-import:** a new resume shows differences against the saved profile instead of overwriting it.
 
 ### 3.7 Learning from use
 
@@ -100,7 +100,7 @@ Job application page
 |  Profile   Model host (offscreen page: embeddings + WebLLM)      |
 |  vault                                                           |
 |        |                                                         |
-|  Side panel       -- report, profile editor, résumé library      |
+|  Side panel       -- report, profile editor, resume library      |
 +------------------------------------------------------------------+
 ```
 
@@ -109,8 +109,8 @@ Job application page
 | Content script | The job page | Scan fields (including iframes and shadow DOM), write values, fire the events React and Angular forms need |
 | Service worker | Background | Route messages, manage the model's lifetime |
 | Model host | Offscreen document | Hold the models on the GPU; survives longer than the service worker |
-| Profile vault | IndexedDB | Encrypted profile, answers, résumés, mapping cache |
-| Side panel | Extension page | Report, profile editor, résumé import, settings |
+| Profile vault | IndexedDB | Encrypted profile, answers, resumes, mapping cache |
+| Side panel | Extension page | Report, profile editor, resume import, settings |
 
 Stack: Manifest V3, TypeScript, WXT (one codebase for Chrome, Edge and Firefox), WebLLM for the language model, Transformers.js for embeddings, pdf.js for PDF parsing.
 
@@ -131,13 +131,13 @@ The model only decides which stored detail a field wants. Code inserts the store
 | Job | Model | Size |
 |-----|-------|------|
 | Meaning match | Small embedding model | About 30–100 MB (estimate) |
-| Mapping, dropdown choice, résumé reading | Qwen3 through WebLLM, 4-bit | See tiers |
+| Mapping, dropdown choice, resume reading | Qwen3 through WebLLM, 4-bit | See tiers |
 
 | Tier | Model | Download | For |
 |------|-------|----------|-----|
 | Light | Qwen3 0.6B | About 500 MB | Older laptops, integrated graphics |
 | Default | Qwen3 1.7B | About 1–1.5 GB (estimate) | Most machines |
-| Quality | Qwen3 4B or Llama 3.2 3B | About 2–3 GB (estimate) | Résumé import on a good GPU |
+| Quality | Qwen3 4B or Llama 3.2 3B | About 2–3 GB (estimate) | Resume import on a good GPU |
 
 - The extension checks the GPU and suggests a tier. The person can change it.
 - Optional backend: Ollama on localhost, for people who want a larger model.
@@ -157,10 +157,10 @@ The model only decides which stored detail a field wants. Code inserts the store
 
 | Phase | Delivers | Done when |
 |-------|----------|-----------|
-| 1. Vault and profile | Encrypted storage, profile editor, common questions, résumé library, backup | A profile survives a browser restart and a backup restores it |
+| 1. Vault and profile | Encrypted storage, profile editor, common questions, resume library, backup | A profile survives a browser restart and a backup restores it |
 | 2. Generic fill | Scanner, rules, one-click fill, undo, report panel | Basic fields fill correctly on 10 different sites, with no model |
 | 3. Models | Embedding match, WebLLM mapping, cache, 30-minute unload, model test set | Reworded common questions map correctly on the test forms; memory is freed after the timeout |
-| 4. Résumé import | PDF and Word parsing, draft profile, clarifying questions, diff on re-import | A résumé becomes a confirmed profile in under 5 minutes |
+| 4. Resume import | PDF and Word parsing, draft profile, clarifying questions, diff on re-import | A resume becomes a confirmed profile in under 5 minutes |
 | 5. Hard widgets | Workday adapter with skills search, custom dropdowns, date pickers | A full TD application fills except for manual-only fields |
 | 6. Reach | Greenhouse, Lever and Ashby adapters, Firefox build, open-question drafts | Works in Firefox; adapters pass their test forms |
 
@@ -179,7 +179,7 @@ Phases 1 and 2 give a usable tool on their own.
 | Risk | Effect | Response |
 |------|--------|----------|
 | Custom widgets differ per site | Some fields cannot be filled generically | Report them; add adapters for the most common platforms |
-| Small model misreads résumés | Wrong draft profile | Confirm step is required; quality tier or Ollama for better results |
+| Small model misreads resumes | Wrong draft profile | Confirm step is required; quality tier or Ollama for better results |
 | Small model mis-maps a field | Wrong answer in a field | Confidence threshold, highlighted "Check" list, undo |
 | Weak or missing GPU | Model cannot run | Fall back to rules and embeddings |
 | Sites change their forms | Adapters and cache go stale | Cache keyed by form signature; generic engine as fallback |
@@ -191,7 +191,7 @@ Phases 1 and 2 give a usable tool on their own.
 
 - Submitting applications or applying in bulk
 - Job search, matching or tracking
-- Rewriting résumés
+- Rewriting resumes
 - Cloud sync, accounts or any server component
 - Mobile browsers
 

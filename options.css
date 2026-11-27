@@ -1,17 +1,24 @@
 /* Fillup profile page. The look borrows from a paper application form:
    blanks to fill in, ballpoint-blue entries, a highlighter for attention. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --paper: #eef1f6; --sheet: #ffffff; --text: #1d212b; --muted: #5d6577; --rule: #c3cad9;
   --ink: #1f37a6; --ink-soft: #e8ecfb; --mark: #ffe66d; --mark-tint: rgba(255, 230, 109, .38);
-  --danger: #b93426; --on-ink: #ffffff;
+  --danger: #b93426; --on-ink: #ffffff; --good: #1e8e5a;
   --font: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #12151c; --sheet: #1a1e28; --text: #e6e9f1; --muted: #9aa3b8; --rule: #394156;
+  --ink: #a9b9ff; --ink-soft: #242b47; --mark-tint: rgba(255, 230, 109, .13);
+  --danger: #ff8f80; --on-ink: #11152b; --good: #52c98f;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --paper: #12151c; --sheet: #1a1e28; --text: #e6e9f1; --muted: #9aa3b8; --rule: #394156;
     --ink: #a9b9ff; --ink-soft: #242b47; --mark-tint: rgba(255, 230, 109, .13);
-    --danger: #ff8f80; --on-ink: #11152b;
+    --danger: #ff8f80; --on-ink: #11152b; --good: #52c98f;
   }
 }
 * { box-sizing: border-box; }
@@ -109,3 +116,77 @@ button.danger:hover { background: transparent; text-decoration: underline; }
 }
 .keys { white-space: nowrap; }
 .bar { border-bottom: 1px solid transparent; }
+.btn.primary { background: var(--ink); color: var(--on-ink); }
+.btn.primary:hover { background: var(--ink); filter: brightness(1.12); }
+#start { max-width: 560px; padding: 34px 40px 26px; }
+#start .actions { margin: 22px 0 14px; }
+.notice { margin: 28px 0 0; padding: 18px 22px 20px; background: var(--mark-tint); border-radius: 4px; }
+.notice h3 { margin: 0; font-size: 16px; font-weight: 650; color: var(--text); }
+.notice p { margin: 6px 0 0; }
+.notice ul { margin: 8px 0 0; padding-left: 20px; }
+.notice li { margin: 3px 0; }
+button.icon-btn { padding: 5px; border-color: transparent; color: var(--muted); line-height: 0; }
+button.icon-btn:hover { background: transparent; color: var(--danger); }
+
+/* Each section is its own card with a tinted title band, so they read as separate blocks. */
+#sections.sheet { padding: 0; background: transparent; border: 0; }
+#sections > section {
+  margin: 0 0 26px; padding: 0 34px 30px; overflow: hidden; scroll-margin-top: 70px;
+  background: var(--sheet); border: 1px solid var(--rule); border-bottom: 1px solid var(--rule); border-radius: 8px;
+}
+#sections > section:last-child { border-bottom: 1px solid var(--rule); }
+#sections > section > h2 {
+  margin: 0 -34px 18px; padding: 15px 34px 13px; font-size: 19px;
+  background: var(--ink-soft); border-bottom: 1px solid var(--rule);
+}
+#sections > section > h2 + .hint { margin-top: 0; }
+#sections > section > h2 + .grid { margin-top: 4px; }
+#sections > .notice { margin: 0 0 26px; border: 1px solid var(--rule); border-radius: 8px; }
+#sections > section .notice { margin-top: 22px; }
+@media (max-width: 880px) {
+  #sections > section { padding: 0 18px 24px; }
+  #sections > section > h2 { margin: 0 -18px 16px; padding: 13px 18px 11px; }
+}
+.actions + .hint { margin-top: 16px; }
+progress { width: 100%; height: 10px; margin-top: 12px; accent-color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button.chip { padding: 4px 11px; border-radius: 999px; font-size: 13.5px; font-weight: 550; }
+.idea-group { margin-top: 20px; }
+.idea-group h3 { margin: 0; font-size: 15px; font-weight: 650; }
+#sections > section > p[role="status"]:not(.hint) { margin: 14px 0 0; font-weight: 550; }
+.bar button { padding: 6px 13px; }
+
+/* Appearance switch: System, Light, Dark. */
+.appearance { margin-top: 28px; }
+.appearance p { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.theme-switch { display: inline-flex; padding: 2px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); }
+.theme-switch button { gap: 5px; padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12.5px; }
+.theme-switch button:hover { background: transparent; color: var(--text); }
+.theme-switch button[aria-checked="true"] { background: var(--sheet); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+
+/* Setup steps shown above the first-run screens. */
+.steps { display: flex; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 6px; border: 1px solid var(--rule); border-radius: 999px;
+  color: var(--muted); font-size: 13px; font-weight: 600; background: var(--sheet); }
+.steps li::before { content: counter(s); display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); font-size: 11.5px; }
+.steps li[data-state="now"] { color: var(--text); border-color: var(--ink); }
+.steps li[data-state="now"]::before { background: var(--ink); color: var(--on-ink); }
+.steps li[data-state="done"]::before { content: "✓"; background: var(--good); color: #fff; }
+
+/* Getting-started checklist at the top of the profile. */
+.guide { margin: 0 0 26px; padding: 20px 24px 18px; background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 8px; }
+.guide-head { display: flex; align-items: baseline; gap: 12px; }
+.guide-head h2 { flex: 1; font-size: 19px; }
+.guide ol { margin: 14px 0 0; padding: 0; list-style: none; }
+.guide li { display: grid; grid-template-columns: 28px 1fr auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--rule); }
+.guide li:first-child { border-top: 0; }
+.guide .tick { display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid var(--rule); border-radius: 50%; color: var(--muted); font-size: 12px; font-weight: 700; }
+.guide li.done .tick { background: var(--good); border-color: var(--good); color: #fff; }
+.guide li.done b { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--rule); }
+.guide li b { font-size: 15px; }
+.guide li .hint { grid-column: 2; margin: 0; }
+.guide li .go { grid-row: 1 / span 2; grid-column: 3; }
+.link-btn { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: underline; }
+.link-btn:hover { background: none; color: var(--text); }
+.error:empty { display: none; }
+#gate form { gap: 16px; }
