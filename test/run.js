@@ -179,6 +179,14 @@ let dbg = null;
   await page.setContent('<label>Country code <select id="cc"><option></option><option>+1</option></select></label><label>Phone <input id="p2"></label>');
   await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq(await val('p2'), '(709) 555-0100');
+  // a dropdown that opens on mousedown, as react-select and MUI do
+  await page.setContent(`<span id="gl">Gender</span><div id="g" role="combobox" aria-haspopup="listbox" aria-labelledby="gl" tabindex="0">Select...</div>
+    <ul role="listbox" id="gx" hidden><li role="option">Male</li><li role="option">Female</li></ul>
+    <script>const g = document.getElementById('g'), x = document.getElementById('gx');
+      g.addEventListener('mousedown', () => { x.hidden = false; });
+      x.addEventListener('click', (e) => { g.textContent = e.target.textContent; x.hidden = true; });</script>`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await page.textContent('#g'), 'Female');
 
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });

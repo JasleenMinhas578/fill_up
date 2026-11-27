@@ -214,6 +214,12 @@
       if (el.tagName === 'BUTTON' && el.type === 'submit' && el.form) return false;
       if (NEVER_CLICK.test(el.getAttribute('aria-label') || '') || el.matches('[type="submit"]')) return false;
     }
+    // Some widget libraries (react-select, MUI) open on mousedown, not click.
+    const at = { bubbles: true, cancelable: true, composed: true, button: 0 };
+    el.dispatchEvent(new PointerEvent('pointerdown', at));
+    el.dispatchEvent(new MouseEvent('mousedown', at));
+    el.dispatchEvent(new PointerEvent('pointerup', at));
+    el.dispatchEvent(new MouseEvent('mouseup', at));
     el.click();
     return true;
   }
