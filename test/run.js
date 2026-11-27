@@ -253,6 +253,8 @@ let dbg = null;
   await kp.keyboard.press('Tab');
   await kp.keyboard.press('Tab');
   eq(await focused(), 'ok', 'Tab goes from the tabs into the list');
+  eq(await kp.evaluate(() => { const c = getComputedStyle(window.__shadow.activeElement); return [c.outlineStyle, c.outlineWidth, c.outlineColor]; }),
+    ['solid', '2px', 'rgb(31, 55, 166)'], 'a clear focus ring in ink');
   await kp.keyboard.press('Enter');
   eq(await kp.evaluate(() => window.__shadow.activeElement.dataset.k), 'ok:0:2', 'after "Right", focus moves to the next row\'s "Right", not off the panel');
   eq(await kp.evaluate(() => window.__shadow.getElementById('tab-check').textContent), '1to check');

@@ -30,12 +30,14 @@
       font: 13.5px/1.45 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
       border: 1px solid var(--head); border-radius: 10px; box-shadow: 0 10px 34px var(--shadow); overflow: hidden; }
     button { font: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     header { display: flex; align-items: center; gap: 2px; padding: 10px 8px 10px 16px; background: var(--head); color: #fff; }
     header b { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
     header b::after { content: ""; display: block; width: 34px; height: 4px; margin-top: 2px; background: #ffe66d; transform: rotate(-1.2deg); }
     .mini { flex: 1; padding-left: 12px; font-size: 12.5px; font-weight: 600; opacity: 0; }
     .x { border: 0; background: none; font-size: 19px; line-height: 1; color: #fff; padding: 3px 9px; border-radius: 4px; }
-    .x:hover, .x:focus-visible { background: rgba(255, 255, 255, .18); outline: 0; }
+    .x:hover, .x:focus-visible { background: rgba(255, 255, 255, .18); }
+    .x:focus-visible { outline-color: #fff; outline-offset: -2px; }
     .min .body { display: none; }
     .min .mini { opacity: 1; }
 
@@ -62,11 +64,12 @@
     .row { display: flex; align-items: flex-start; border-top: 1px solid var(--line); }
     .row:first-of-type { border-top: 0; }
     .go { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 8px 6px 8px 16px; color: inherit; }
-    .go:hover, .go:focus-visible { background: var(--tint); outline: 0; }
+    .go:hover, .go:focus-visible { background: var(--tint); }
+    .go:focus-visible { outline-offset: -2px; }
     .go span { display: block; margin-top: 1px; color: var(--ink); font-size: 12.5px; font-weight: 550; overflow-wrap: anywhere; }
     .why span { color: var(--warn); font-weight: 500; }
     .ok { display: flex; align-items: center; gap: 4px; flex: none; margin: 8px 12px 0 4px; padding: 3px 9px; border: 1.5px solid var(--good); border-radius: 999px; background: var(--bg); color: var(--good); font-size: 12px; font-weight: 700; }
-    .ok:hover, .ok:focus-visible { background: var(--good); color: var(--bg); outline: 0; }
+    .ok:hover, .ok:focus-visible { background: var(--good); color: var(--bg); }
     .empty { padding: 18px 16px; color: var(--muted); }
     .item { border-top: 1px solid var(--line); }
     .item .row { border-top: 0; }
@@ -74,7 +77,7 @@
     .edit input[type="text"], .edit select, .edit textarea { flex: 1 1 170px; min-width: 0; padding: 5px 8px; border: 1.5px solid var(--rule); border-radius: 6px;
       font: inherit; font-size: 13px; color: var(--text); background: var(--bg); }
     .edit textarea { flex-basis: 100%; line-height: 1.45; resize: vertical; }
-    .edit input[type="text"]:focus, .edit select:focus, .edit textarea:focus { border-color: var(--ink); outline: 0; }
+    .edit input[type="text"]:focus, .edit select:focus, .edit textarea:focus { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: -1px; }
     .fill { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border: 1.5px solid var(--ink); border-radius: 6px;
       background: var(--ink); color: var(--on-ink); font-size: 12.5px; font-weight: 600; }
     .draft { display: inline-flex; align-items: center; padding: 5px 11px; border: 1.5px solid var(--ink); border-radius: 6px;
@@ -89,7 +92,7 @@
     footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 2px; border-top: 1px solid var(--rule); }
     .act { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 10px; border: 1.5px solid var(--rule); border-radius: 999px;
       background: var(--bg); color: var(--ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background .12s, border-color .12s, transform .12s; }
-    .act:hover, .act:focus-visible { background: var(--ink-soft); border-color: var(--ink); outline: 0; transform: translateY(-1px); }
+    .act:hover, .act:focus-visible { background: var(--ink-soft); border-color: var(--ink); transform: translateY(-1px); }
     .act:disabled { color: var(--muted); border-color: var(--soft); background: var(--bg); cursor: default; transform: none; opacity: .7; }
     .act svg, .save svg, .ok svg { display: block; }
     @media (prefers-reduced-motion: reduce) { .act { transition: none; } .act:hover { transform: none; } }
