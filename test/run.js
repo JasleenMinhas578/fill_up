@@ -176,7 +176,7 @@ let dbg = null;
       return {
         get: async (k) => ({ [k]: get()[k] }),
         set: async (o) => store.setItem('s', JSON.stringify(Object.assign(get(), o))),
-        remove: async (k) => { const s = get(); delete s[k]; store.setItem('s', JSON.stringify(s)); },
+        remove: async (k) => { const s = get(); [].concat(k).forEach((x) => delete s[x]); store.setItem('s', JSON.stringify(s)); },
       };
     };
     const keyed = (name) => ({ getItem: () => localStorage.getItem(name), setItem: (k, v) => localStorage.setItem(name, v), clear: () => localStorage.removeItem(name) });
@@ -248,12 +248,21 @@ let dbg = null;
     await Vault.unlock('correct horse');
     await Vault.setAutoLock(15);
     const fresh = (await Vault.status()).unlocked;
-    await chrome.storage.session.set({ fillupLastUse: Date.now() - 16 * 60000 });
+    await chrome.storage.local.set({ fillupLastUse: Date.now() - 16 * 60000 });
     const after = (await Vault.status()).unlocked;
+    // with "stay unlocked", idle time still counts across a browser restart (session storage cleared)
+    await Vault.unlock('correct horse');
+    await Vault.setStayUnlocked(true);
+    localStorage.removeItem('mock-session');
+    const restarted = (await Vault.status()).unlocked;
+    await chrome.storage.local.set({ fillupLastUse: Date.now() - 16 * 60000 });
+    localStorage.removeItem('mock-session');
+    const idleRestart = (await Vault.status()).unlocked;
+    await Vault.setStayUnlocked(false);
     await Vault.setAutoLock(0);
-    return { fresh, after };
+    return { fresh, after, restarted, idleRestart };
   });
-  eq(auto, { fresh: true, after: false });
+  eq(auto, { fresh: true, after: false, restarted: true, idleRestart: false });
 
   eq(requests, [], 'no network requests');
   await browser.close();
