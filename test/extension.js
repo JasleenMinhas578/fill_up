@@ -81,6 +81,21 @@ async function fresh(file) {
   });
   assert.deepStrictEqual(learned, { ok: true, saved: 1 });
   assert.deepStrictEqual((await t.page.evaluate(() => Vault.getProfile())).custom, [{ q: 'Favourite tool', a: 'Vim' }]);
+  // Two answers saved at once both persist, and the open profile page shows them.
+  const learn = (qs) => pr.evaluate(async (qs) => {
+    let n = 0;
+    window.__fillup = { collectTyped: () => [{ q: qs[n++], a: 'Yes' }] };
+    const send = () => new Promise((res) => chrome.runtime.sendMessage({ type: 'fillup', action: 'learn' }, res));
+    return Promise.all(qs.map(send));
+  }, qs);
+  assert.deepStrictEqual(await learn(['Tool 1', 'Tool 2']), [{ ok: true, saved: 1 }, { ok: true, saved: 1 }]);
+  assert.deepStrictEqual((await t.page.evaluate(() => Vault.getProfile())).custom.map((c) => c.q).sort(), ['Favourite tool', 'Tool 1', 'Tool 2']);
+  await t.page.waitForFunction(() => [...document.querySelectorAll('#s-custom input')].filter((i) => /^Tool [12]$/.test(i.value)).length === 2);
+  // an edit the person is typing is never thrown away by that reload
+  await first.fill('Asha2');
+  await learn(['Tool 3']);
+  await t.page.waitForTimeout(300);
+  assert.strictEqual(await first.inputValue(), 'Asha2');
   // a fill works without the AI permission, skips the AI quietly and never opens the AI page
   await pr.reload();
   await pr.waitForSelector('#practice-fill:not([hidden])');

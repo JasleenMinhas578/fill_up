@@ -797,13 +797,21 @@
     location.reload();
   });
 
-  // Answers saved from a form arrive while this page is in the background.
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible' || saveTimer || $('app').hidden) return;
+  // Answers saved from a form arrive while this page is open. Show them, unless
+  // the person is mid-edit: reloading then would throw away what they typed.
+  async function reloadIfIdle() {
+    if (saveTimer || $('app').hidden) return;
     const a = document.activeElement;
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
-    try { await app(); } catch (e) { location.reload(); }
-  });
+    const y = scrollY;
+    try { await app(); scrollTo(0, y); } catch (e) { location.reload(); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reloadIfIdle(); });
+  if (globalThis.chrome && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((m, sender) => {
+      if (m && m.type === 'fillup-profile-changed' && sender.id === chrome.runtime.id) reloadIfIdle();
+    });
+  }
 
   FillupTheme.mount($('theme-slot'));
   if (globalThis.chrome && chrome.tabs) {

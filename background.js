@@ -238,25 +238,27 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
       case 'learn': {
         const frames = await pageCall(where, 'all', 'collectTyped');
         const typed = frames.flatMap((f) => f.result || []);
-        const profile = await Vault.getProfile();
-        let saved = 0;
-        for (const t of typed) {
-          // The page controls these, so they pass the same checks as the profile page.
-          const rq = FillupSchema.check('answer.q', t.q), ra = FillupSchema.check('answer.a', t.a);
-          if (!rq.ok || !ra.ok || !rq.value || !ra.value) continue;
-          const q = FillupRules.norm(rq.value);
-          if (!q) continue;
-          const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
-          if (old) {
-            if (old.a === ra.value) continue;
-            old.a = ra.value;
-          } else {
-            profile.custom.push({ q: rq.value, a: ra.value });
+        return editProfile(async () => {
+          const profile = await Vault.getProfile();
+          let saved = 0;
+          for (const t of typed) {
+            // The page controls these, so they pass the same checks as the profile page.
+            const rq = FillupSchema.check('answer.q', t.q), ra = FillupSchema.check('answer.a', t.a);
+            if (!rq.ok || !ra.ok || !rq.value || !ra.value) continue;
+            const q = FillupRules.norm(rq.value);
+            if (!q) continue;
+            const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
+            if (old) {
+              if (old.a === ra.value) continue;
+              old.a = ra.value;
+            } else {
+              profile.custom.push({ q: rq.value, a: ra.value });
+            }
+            saved++;
           }
-          saved++;
-        }
-        if (saved) await Vault.saveProfile(profile);
-        return { ok: true, saved };
+          if (saved) await saveProfile(profile);
+          return { ok: true, saved };
+        });
       }
       default:
         return { ok: false };
@@ -268,28 +270,45 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
 // An answer typed in the panel with "Remember" ticked. A field asking for a known
 // profile detail is saved as that detail, so every form gets it. Dates stay as
 // answers to the question, because forms ask for them in pieces.
-async function remember(msg, out) {
-  const profile = await Vault.getProfile();
-  const value = String(out.shown || msg.value).replace(/ \(the form shows an error here\)$/, '');
-  const area = { 'About you': 'personal', 'Contact and address': 'personal', Links: 'links',
-    'Voluntary disclosures': 'common', 'Application questions': 'common' }[FillupRules.category(msg.key || '')];
-  let said;
-  if (msg.key && area && !FillupRules.DATE_KEYS.has(msg.key) && msg.key !== 'fullName') {
-    // The same rules as the profile page: a wrong-looking value fills this page but is not saved.
-    profile[area] = profile[area] || {};
-    const rule = FillupSchema.ruleFor(msg.key);
-    const r = rule ? FillupSchema.check(rule, value, profile[area]) : { ok: true, value };
-    if (!r.ok) { out.notSaved = r.message; return null; }
-    profile[area][msg.key] = r.value;
-    said = FillupRules.friendly(msg.key);
-  } else {
-    const r = FillupSchema.check('answer.a', value);
-    if (!r.ok) { out.notSaved = r.message; return null; }
-    const q = FillupRules.norm(msg.label);
-    const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
-    if (old) old.a = r.value; else profile.custom.push({ q: msg.label.slice(0, 300), a: r.value });
-    said = 'answer';
-  }
+function remember(msg, out) {
+  return editProfile(async () => {
+    const profile = await Vault.getProfile();
+    const value = String(out.shown || msg.value).replace(/ \(the form shows an error here\)$/, '');
+    const area = { 'About you': 'personal', 'Contact and address': 'personal', Links: 'links',
+      'Voluntary disclosures': 'common', 'Application questions': 'common' }[FillupRules.category(msg.key || '')];
+    let said;
+    if (msg.key && area && !FillupRules.DATE_KEYS.has(msg.key) && msg.key !== 'fullName') {
+      // The same rules as the profile page: a wrong-looking value fills this page but is not saved.
+      profile[area] = profile[area] || {};
+      const rule = FillupSchema.ruleFor(msg.key);
+      const r = rule ? FillupSchema.check(rule, value, profile[area]) : { ok: true, value };
+      if (!r.ok) { out.notSaved = r.message; return null; }
+      profile[area][msg.key] = r.value;
+      said = FillupRules.friendly(msg.key);
+    } else {
+      const r = FillupSchema.check('answer.a', value);
+      if (!r.ok) { out.notSaved = r.message; return null; }
+      const q = FillupRules.norm(msg.label);
+      const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
+      if (old) old.a = r.value; else profile.custom.push({ q: msg.label.slice(0, 300), a: r.value });
+      said = 'answer';
+    }
+    await saveProfile(profile);
+    return said;
+  });
+}
+
+// Profile edits run one at a time, each on a fresh read, so two saves at once
+// can't overwrite each other.
+let profileEdits = Promise.resolve();
+function editProfile(fn) {
+  const done = profileEdits.then(fn);
+  profileEdits = done.catch(() => {});
+  return done;
+}
+
+// Saves, then tells an open profile page to show the new data.
+async function saveProfile(profile) {
   await Vault.saveProfile(profile);
-  return said;
+  chrome.runtime.sendMessage({ type: 'fillup-profile-changed' }).catch(() => {});
 }
