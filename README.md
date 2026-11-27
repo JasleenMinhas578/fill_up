@@ -62,16 +62,12 @@
 
 ## 🔄 What happens when you click
 
-```mermaid
-flowchart LR
-    A([🖱️ You click Fillup]) --> B{Do I know this answer?}
-    B -- Yes --> C[✅ Filled]
-    B -- Probably --> D[🟡 Filled, flagged to check]
-    B -- No --> E[⬜ Left for you]
-    C --> F([👀 You review and submit])
-    D --> F
-    E --> F
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.png">
+    <img src="docs/images/how-it-works-light.png" width="860" alt="You click Fillup. If the answer is in your profile it is filled; if it probably is, it is filled and flagged for you to check; if not, it is left for you with a box to answer. Then you review and submit it yourself.">
+  </picture>
+</p>
 
 ## 🎨 See it
 

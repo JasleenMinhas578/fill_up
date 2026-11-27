@@ -122,6 +122,42 @@ async function shot(page, name, opts) {
     <div style="font-size:17px;line-height:1.35;max-width:220px">Job applications in one click. Your data stays in your browser.</div></div></body>`);
   await tile.screenshot({ path: path.join(out, 'promo-440x280.png') });
 
+  // "What happens when you click" diagram for the README, light and dark
+  const diagram = await ctx.newPage();
+  await diagram.setViewportSize({ width: 1000, height: 400 });
+  for (const mode of ['light', 'dark']) {
+    const c = mode === 'light'
+      ? { bg: '#ffffff', card: '#f4f6fb', line: '#c9d0de', text: '#1d212b', muted: '#5d6577', ink: '#1f37a6' }
+      : { bg: '#0d1117', card: '#161b22', line: '#30363d', text: '#e6edf3', muted: '#9198a1', ink: '#a9b9ff' };
+    const card = (title, sub, dot) => `<div class="card">${dot ? `<i style="background:${dot}"></i>` : ''}<div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div></div>`;
+    await diagram.setContent(`<style>
+      body { margin: 0; background: ${c.bg}; font-family: 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif; }
+      .wrap { display: inline-flex; align-items: center; gap: 14px; padding: 28px 30px; background: ${c.bg}; }
+      .card { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border: 1.5px solid ${c.line}; border-radius: 12px; background: ${c.card}; color: ${c.text}; }
+      .card b { display: block; font-size: 16px; font-weight: 650; white-space: nowrap; }
+      .card span { display: block; margin-top: 2px; color: ${c.muted}; font-size: 13px; white-space: nowrap; }
+      .card i { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+      .start, .end { border-color: ${c.ink}; }
+      .arrow { color: ${c.ink}; font-size: 26px; font-weight: 700; }
+      .col { display: grid; gap: 10px; }
+      .tag { display: block; margin-bottom: 3px; color: ${c.ink}; font-size: 12px; font-weight: 700; }
+    </style>
+    <div class="wrap" id="d">
+      <div class="card start"><div><b>You click Fillup</b><span>or press Alt+Shift+F</span></div></div>
+      <div class="arrow">→</div>
+      <div class="card"><div><b>Is the answer</b><b>in your profile?</b></div></div>
+      <div class="arrow">→</div>
+      <div class="col">
+        <div><span class="tag">Yes</span>${card('Filled', 'outlined in green', '#1e8e5a')}</div>
+        <div><span class="tag">Probably</span>${card('Filled and flagged', 'for you to check', '#f2c200')}</div>
+        <div><span class="tag">No</span>${card('Left for you', 'with a box to answer', '#9aa1b3')}</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="card end"><div><b>You review</b><span>and submit it yourself</span></div></div>
+    </div>`);
+    await diagram.locator('#d').screenshot({ path: path.join(out, `how-it-works-${mode}.png`) });
+  }
+
   assert.deepStrictEqual(errors, []);
   await ctx.close();
   console.log('Practice flow passed. Screenshots saved in docs/images.');
