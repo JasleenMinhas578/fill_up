@@ -308,6 +308,23 @@ let dbg = null;
   await op.waitForSelector('#app:not([hidden])');
   eq(await first.inputValue(), 'Asha');
 
+  // Resumes: over 10 MB is refused, and a .docx that unpacks to far more than it weighs stops early.
+  const zlib = require('zlib');
+  const bomb = (() => {
+    const name = Buffer.from('word/document.xml'), data = zlib.deflateRawSync(Buffer.alloc(50 * 1048576, 'a'));
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(data.length, 20); central.writeUInt32LE(50 * 1048576, 24); central.writeUInt16LE(name.length, 28);
+    const cdStart = 30 + name.length + data.length;
+    const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(cdStart, 16);
+    return [...Buffer.concat([local, name, data, central, name, end])];
+  })();
+  eq(await op.evaluate(async (bytes) => {
+    const read = (f) => FillupResume.readFile(f).then(() => 'read', (e) => e.message);
+    return [await read(new File([new Uint8Array(bytes)], 'bomb.docx')), await read(new File([new Uint8Array(10 * 1048576 + 1)], 'big.docx'))];
+  }, bomb), ['This .docx holds too much text to read. Save it as PDF and try again.', 'That file is over 10 MB. Please choose a smaller one.']);
+
   // A vault saved by an older version (database version 1, key in local storage) still opens.
   const oldCtx = await browser.newContext();
   await oldCtx.addInitScript(mockChrome);
