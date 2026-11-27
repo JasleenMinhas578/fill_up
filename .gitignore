@@ -3,3 +3,4 @@ test/shot-*.png
 .DS_Store
 my-profile.json
 dist/
+.claude/settings.local.json
