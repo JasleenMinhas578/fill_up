@@ -32,14 +32,14 @@
           <p id="gate-error" class="error" role="alert"></p>
           <div><button id="gate-go" class="primary" type="submit"></button></div>
         </form>
-        <p id="gate-restore" class="hint">Have a backup file? <label class="link">Restore it<input id="gate-import" type="file" accept=".json,application/json" hidden></label></p>
+        <p id="gate-restore" class="hint">Have a backup file? <label class="link">Restore it<input id="gate-import" class="file" type="file" accept=".json,application/json"></label></p>
       </section>
 
       <section id="start" class="sheet" hidden>
         <h2>Start from your resume</h2>
         <p class="hint">Fillup reads the file on this computer and drafts your profile from it. Nothing is uploaded. You check and edit everything afterwards.</p>
         <div class="actions">
-          <label class="btn primary">Choose resume<input id="start-file" type="file" accept=".pdf,.docx,.txt" hidden></label>
+          <label class="btn primary">Choose resume<input id="start-file" class="file" type="file" accept=".pdf,.docx,.txt"></label>
           <button id="start-manual" type="button">Fill it in by hand</button>
         </div>
         <p class="hint">PDF, Word (.docx) or plain text.</p>

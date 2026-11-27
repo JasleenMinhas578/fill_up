@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 // names another browser. Install it once with: npx playwright install chromium
 const browser = () => (process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chromium' });
 
-async function fresh(file) {
+async function fresh(file, key) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fillup-'));
   const ctx = await chromium.launchPersistentContext(dir, {
     ...browser(), headless: false,
@@ -27,14 +27,19 @@ async function fresh(file) {
   await page.waitForSelector('#gate:not([hidden])');
   await page.fill('#pass1', 'correct horse'); await page.fill('#pass2', 'correct horse'); await page.click('#gate-go');
   await page.waitForSelector('#start:not([hidden])');
-  await page.setInputFiles('#start-file', path.join(root, 'test', file));
+  // The resume picker is reached with Tab, shows a focus ring, and opens with Enter or Space.
+  for (let i = 0; i < 20 && !(await page.evaluate(() => document.activeElement.id === 'start-file')); i++) await page.keyboard.press('Tab');
+  assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'start-file', 'Tab reaches "Choose resume"');
+  assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('start-file').parentElement).outlineStyle), 'solid', 'focus ring shown');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(key)]);
+  await chooser.setFiles(path.join(root, 'test', file));
   await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
   const profile = await page.evaluate(() => Vault.getProfile());
   return { ctx, page, profile, errors, outside };
 }
 
 (async () => {
-  let t = await fresh('sample-resume.pdf');
+  let t = await fresh('sample-resume.pdf', 'Enter');
   let p = t.profile;
   assert.deepStrictEqual([p.personal.firstName, p.personal.lastName, p.personal.email, p.personal.phone], ['Asha', 'Rao', 'asha.rao@example.com', '+1 (709) 555-0100']);
   assert.deepStrictEqual([p.personal.city, p.links.linkedin, p.links.github], ["St. John's", 'https://linkedin.com/in/asha-rao', 'https://github.com/asharao']);
@@ -116,7 +121,7 @@ async function fresh(file) {
   await sw.evaluate(() => chrome.permissions.remove({ permissions: ['offscreen'] }));
   await t.ctx.close();
 
-  t = await fresh('sample-resume.docx');
+  t = await fresh('sample-resume.docx', 'Space');
   p = t.profile;
   assert.deepStrictEqual([p.personal.firstName, p.personal.lastName, p.personal.email, p.personal.phone], ['Jordan', 'Lee', 'jordan.lee@example.com', '(705) 555-0199']);
   assert.deepStrictEqual([p.personal.address1, p.personal.city, p.personal.province, p.personal.postalCode], ['104 Yorkshire Dr', 'Barrie', 'Ontario', 'L9J 1B4']);

@@ -568,7 +568,7 @@
       }));
       if (!profile.resumes.length) body.append(h('p', { class: 'hint', text: 'No resume saved yet.' }));
     }
-    const pick = h('input', { type: 'file', accept: '.pdf,.doc,.docx,.rtf,.txt', hidden: true });
+    const pick = h('input', { type: 'file', accept: '.pdf,.doc,.docx,.rtf,.txt', class: 'file' });
     pick.addEventListener('change', async () => {
       const f = pick.files[0];
       pick.value = '';
@@ -581,7 +581,7 @@
       await saveNow();
     });
     const readMsg = h('p', { class: 'hint', role: 'status' });
-    const read = h('input', { type: 'file', accept: '.pdf,.docx,.txt', hidden: true });
+    const read = h('input', { type: 'file', accept: '.pdf,.docx,.txt', class: 'file' });
     read.addEventListener('change', async () => {
       const f = read.files[0];
       read.value = '';
@@ -628,14 +628,14 @@
 
   function backupSection() {
     const msg = h('p', { class: 'hint', role: 'status' });
-    const imp = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    const imp = h('input', { type: 'file', accept: '.json,application/json', class: 'file' });
     imp.addEventListener('change', () => {
       const f = imp.files[0];
       imp.value = '';
       if (f && confirm('Restoring replaces everything saved in Fillup on this browser. Continue?')) restore(f, imp.closest('.actions'));
     });
     // Plain (unencrypted) profile data, for loading details in bulk.
-    const plain = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    const plain = h('input', { type: 'file', accept: '.json,application/json', class: 'file' });
     plain.addEventListener('change', async () => {
       const f = plain.files[0];
       plain.value = '';
