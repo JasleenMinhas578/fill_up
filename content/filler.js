@@ -302,7 +302,10 @@
     const pending = [];   // custom dropdowns to open after the first pass
     const retry = [];     // fields with other layouts to try if the form rejects the first
     const watch = [];     // everything typed in, to check for form errors afterwards
-    const hasPhoneCode = /country (phone )?code|phone (country )?code|dial(l)?ing code/i.test(document.body ? document.body.innerText : '');
+    const fields = collect(document, []);
+    // Another field asks for the country code, so the phone number goes in without it.
+    const codeField = (phone) => !/\binclud/i.test(labelFor(phone)) && fields.some((n) =>
+      n !== phone && n.type !== 'hidden' && /country (phone )?code|phone (country )?code|dial(l)?ing code/i.test(labelFor(n) || ''));
 
     function add(el, kind, label, status, detail, extra) {
       const fid = ++st.seq;
@@ -352,7 +355,7 @@
       return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section: sectionOf(el) };
     }
 
-    for (const el of collect(document, [])) {
+    for (const el of fields) {
       cat = '';
       lastKey = '';
       const tag = el.tagName;
@@ -508,7 +511,7 @@
       const d = decide(desc);
       if (d.reason) { add(el, 'text', rawLabel || el.name, 'none', d.reason); continue; }
       let cands = [d.value];
-      if (d.key === 'phone') cands = R.phoneCandidates(d.value, hasPhoneCode);
+      if (d.key === 'phone') cands = R.phoneCandidates(d.value, codeField(el));
       else if (R.DATE_KEYS.has(d.key)) cands = R.dateCandidates(d.value, Object.assign({ placeholder: el.getAttribute('placeholder') }, desc));
       const value = cands[0];
       st.undo.push({ kind: 'value', el, prev: el.value });

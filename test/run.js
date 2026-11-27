@@ -171,6 +171,13 @@ let dbg = null;
   await page.setContent('<section id="experience"><h2>Work experience</h2><label>Job title <input id="t1" value="Co-op Analyst"></label><label>Company <input id="c1"></label><label>Job title <input id="t2"></label><label>Company <input id="c2"></label></section>');
   await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq([await val('c1'), await val('t2'), await val('c2')], ['Acme', 'Tutor', 'Memorial University']);
+  // "include country code" in the phone label keeps the +1; only a separate code field drops it
+  await page.setContent('<label>Phone (include country code) <input id="p1" type="tel"></label>');
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await val('p1'), '+1 (709) 555-0100');
+  await page.setContent('<label>Country code <select id="cc"><option></option><option>+1</option></select></label><label>Phone <input id="p2"></label>');
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await val('p2'), '(709) 555-0100');
 
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
