@@ -400,8 +400,24 @@
     return parts.filter(Boolean).join('\n\n');
   }
 
+  // The AI model's answer is only a list of (question number, detail id) pairs.
+  // Whatever a page's text tricks the model into saying, only pairs that point at
+  // a real question and one of the person's allowed details are used, each once.
+  function applyAiMap(map, questionCount, choices) {
+    const out = [];
+    const used = new Set();
+    for (const m of Array.isArray(map) ? map : []) {
+      if (!m || !Number.isInteger(m.q) || m.q < 0 || m.q >= questionCount || used.has(m.q)) continue;
+      const c = choices.find((x) => x.id === m.id);
+      if (!c || AI_SKIP.has(c.key)) continue;
+      used.add(m.q);
+      out.push({ q: m.q, choice: c });
+    }
+    return out;
+  }
+
   const api = {
-    aiChoices, profileText,
+    aiChoices, profileText, applyAiMap,
     category,
     matchExtraLink, matchAnswer, matchEthnicity,
     norm, matchKey, matchOption, matchCustom, valueFor, dateCandidates, phoneCandidates,

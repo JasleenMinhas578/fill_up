@@ -1,4 +1,4 @@
-// How the practice application behaves on its own, like a real careers site:
+// How the test application behaves on its own, like a real careers site:
 // custom dropdowns, a phone number check, and a Submit button that sends nothing.
 (function () {
   // Custom dropdowns: the trigger opens its list; picking an option shows it.
@@ -46,7 +46,7 @@
   document.getElementById('apply').addEventListener('submit', (e) => {
     e.preventDefault();
     window.__submitted = true;
-    document.getElementById('sent').textContent = 'This is a practice form, so nothing was sent.';
+    document.getElementById('sent').textContent = 'This is a test form, so nothing was sent.';
   });
 
   // Section links: highlight the section in view.

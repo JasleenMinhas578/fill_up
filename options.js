@@ -703,7 +703,7 @@
       { done: !!(p.firstName && p.email), title: 'Add your details', hint: 'Your name and email are enough to start. Everything else is optional.',
         go: ['Add details', () => document.getElementById('s-personal').scrollIntoView()] },
       { done: pinned, title: 'Pin Fillup to your toolbar', hint: 'Click the puzzle piece at the top right of Chrome, then the pin next to Fillup.' },
-      { done: !!flags.fillupPracticed, title: 'Try the practice application', hint: 'A realistic job form where nothing is sent anywhere. Fill it with one click.',
+      { done: !!flags.fillupPracticed, title: 'Try the test application', hint: 'A realistic job form made for testing Fillup. Nothing you type there is sent anywhere.',
         go: ['Open it', openPractice] },
       { done: !!flags.fillupFilledReal, title: 'Fill a real application', hint: 'Open any job application, then click the Fillup icon or press Alt+Shift+F.' },
     ];
@@ -781,8 +781,8 @@
 
   FillupTheme.mount($('theme-slot'));
   if (globalThis.chrome && chrome.tabs) {
-    $('theme-slot').parentElement.after(h('div', { class: 'appearance' }, h('p', { text: 'Practice' }),
-      h('button', { type: 'button', text: 'Open the practice application', onclick: openPractice })));
+    $('theme-slot').parentElement.after(h('div', { class: 'appearance' }, h('p', { text: 'Test it' }),
+      h('button', { type: 'button', text: 'Open the test application', onclick: openPractice })));
   }
 
   (async () => {

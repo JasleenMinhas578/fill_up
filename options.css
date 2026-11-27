@@ -197,3 +197,5 @@ button.chip { padding: 4px 11px; border-radius: 999px; font-size: 13.5px; font-w
 input[aria-invalid="true"], select[aria-invalid="true"] { border-bottom-color: var(--danger); box-shadow: 0 1.5px 0 var(--danger); }
 textarea[aria-invalid="true"] { border-color: var(--danger); }
 .row .grow .field-error { display: block; margin-top: 3px; }
+.tagline { margin: 14px 0 0; color: var(--text); font-size: 15px; font-weight: 650; }
+.tagline + .tag { margin-top: 6px; }

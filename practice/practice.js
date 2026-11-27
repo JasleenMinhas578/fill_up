@@ -1,4 +1,4 @@
-// Connects the practice application to Fillup when it is opened from the
+// Connects the test application to Fillup when it is opened from the
 // extension. Opened as a plain file (as in the tests) it does nothing.
 (function () {
   if (!globalThis.chrome || !chrome.runtime || !chrome.runtime.id || !chrome.tabs) return;

@@ -4,9 +4,11 @@
 
 <h1 align="center">Fillup</h1>
 
+<h3 align="center">Fill once. Apply anywhere. ✍️</h3>
+
 <p align="center">
   <b>😩 Fed up with typing the same details into every job application?</b><br>
-  Fillup fills them in for you, in one click. ✍️ Your data never leaves your browser. 🔒
+  Fillup fills them in for you, in one click. Your data never leaves your browser. 🔒
 </p>
 
 <p align="center">
@@ -20,7 +22,6 @@
   <a href="https://github.com/JasleenMinhas578/fill_up/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/JasleenMinhas578/fill_up?style=flat&color=1f37a6"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml/badge.svg"></a>
   <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f37a6">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-1f37a6"></a>
   <img alt="Your data sent: 0 bytes" src="https://img.shields.io/badge/your%20data%20sent-0%20bytes-ffe66d?labelColor=1f37a6">
 </p>
 
@@ -45,20 +46,15 @@
 
 **1. 📦 Install** (Chrome Web Store coming soon)
 
-<details>
-<summary>Show the 3 install clicks</summary>
-
-1. Download `fillup-1.0.0.zip` from the [latest release](https://github.com/JasleenMinhas578/fill_up/releases/latest) and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and choose the unzipped folder.
-
-</details>
+- Download `fillup-1.0.0.zip` from the [latest release](https://github.com/JasleenMinhas578/fill_up/releases/latest) and unzip it.
+- Open `chrome://extensions` and turn on **Developer mode** (top right).
+- Click **Load unpacked** and choose the unzipped folder.
 
 **2. 📝 Set up.** Choose a passphrase, then let Fillup read your resume (PDF or Word), or type your details. A checklist shows what's next.
 
 **3. 🖱️ Fill.** Open a job application and click the Fillup icon, or press `Alt+Shift+F`. Check the highlighted answers, then submit it yourself.
 
-> 💡 Not sure yet? Try the built-in **practice application** first. Nothing you type there is sent anywhere.
+> 🧪 Want to see it first? Open the built-in **test application** from Fillup's profile page: a realistic job form made for trying Fillup, where nothing you type is sent anywhere.
 
 ## 🔄 What happens when you click
 
@@ -85,41 +81,23 @@ Full details: [privacy policy](docs/PRIVACY.md).
 
 ## ❓ Questions
 
-<details>
-<summary><b>Which sites does it work on?</b></summary>
+**🙋 Which sites does it work on?**
+> Any site with a normal application form: company career pages, Workday, Greenhouse, Lever and others. A few things stay for you, such as some custom dropdowns, file uploads and captchas, and Fillup lists them.
 
-Any site with a normal application form: company career pages, Workday, Greenhouse, Lever and others. Some custom dropdowns, file uploads and captchas stay for you to do, and Fillup lists them.
-</details>
+**🙋 What if it fills something wrong?**
+> Anything it's unsure about is flagged under "to check". Click **Undo fill** to clear everything it filled, or fix a single field on the page.
 
-<details>
-<summary><b>What if it fills something wrong?</b></summary>
+**🙋 Do I have to fill in every detail?**
+> No, nothing is required. Fillup only fills what you've saved, and it checks what you save: an email must look like an email, a link must be a real link, and so on.
 
-Anything it's unsure about is flagged under "to check". Click **Undo fill** to clear everything it filled, or fix a single field on the page.
-</details>
+**🙋 What does the AI do? Do I need it?**
+> It's optional. A small model runs on your own computer: it answers questions Fillup doesn't recognise (always flagged for you to check), drafts answers to open questions for you to edit, and suggests skills. It downloads once, about 500 MB.
 
-<details>
-<summary><b>Do I have to fill in every detail?</b></summary>
+**🙋 Is it free?**
+> Yes, completely free and open source.
 
-No. Nothing is required. Fillup only fills what you've saved, and it checks what you save: an email must look like an email, a link must be a real link, and so on.
-</details>
-
-<details>
-<summary><b>What does the AI do, and is it required?</b></summary>
-
-It's optional. A small model runs on your own computer: it answers questions the rules don't recognise (always flagged for you to check), drafts answers to open questions for you to edit, and suggests skills. It downloads once, about 500 MB.
-</details>
-
-<details>
-<summary><b>Is it free?</b></summary>
-
-Yes, and open source under the [MIT licence](LICENSE).
-</details>
-
-<details>
-<summary><b>I forgot my passphrase. What now?</b></summary>
-
-It can't be recovered: nobody else has a copy. Use **Export backup** on the profile page now and then, so you can restore your details.
-</details>
+**🙋 I forgot my passphrase. What now?**
+> It can't be recovered, because nobody else has a copy. Use **Export backup** on the profile page now and then, so you can restore your details.
 
 ## 🤝 Help make it better
 
@@ -137,7 +115,7 @@ Plain JavaScript on Manifest V3, with no build step: the folder you edit is the 
 | `background.js` | Runs a fill and relays the panel's buttons |
 | `content/` | Field matching (`rules.js`), filling (`filler.js`) and the panel (`panel.js`) |
 | `options.*` | Profile page, setup and checklist |
-| `practice/` | The practice application |
+| `practice/` | The test application |
 | `lib/schema.js`, `lib/zod.js` | Validation rules, written with Zod |
 | `lib/vault.js` | Encrypted local storage |
 | `lib/resume.js` | Reads a resume into a draft profile |
@@ -150,7 +128,7 @@ Plain JavaScript on Manifest V3, with no build step: the folder you edit is the 
 ```
 node test/run.js           # rules, validation, resume reader, form fill, vault
 node test/extension.js     # the real extension: resume import, AI page
-node test/screenshots.js   # the practice application end to end; refreshes docs/images
+node test/screenshots.js   # the test application end to end; refreshes docs/images
 ```
 
 They also run on every push through GitHub Actions.
@@ -159,4 +137,4 @@ They also run on every push through GitHub Actions.
 
 </details>
 
-<p align="center">Made with ☕ for job seekers. Released under the <a href="LICENSE">MIT licence</a>.</p>
+<p align="center">Made with ☕ for job seekers.</p>

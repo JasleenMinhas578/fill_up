@@ -24,5 +24,7 @@ jobs:
         run: NODE_PATH="$(npm root -g)" xvfb-run -a node test/run.js
       - name: The real extension
         run: NODE_PATH="$(npm root -g)" xvfb-run -a node test/extension.js
-      - name: The practice application, end to end
+      - name: Security, attacks from a hostile job page
+        run: NODE_PATH="$(npm root -g)" xvfb-run -a node test/security.js
+      - name: The test application, end to end
         run: NODE_PATH="$(npm root -g)" xvfb-run -a node test/screenshots.js

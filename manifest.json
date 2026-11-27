@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Fillup",
   "version": "1.0.0",
-  "description": "Fills job application forms from a profile stored only in your browser. Never submits. Nothing leaves your device.",
+  "description": "Fill once, apply anywhere. Fills job applications from a profile kept only in your browser. Never submits.",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",

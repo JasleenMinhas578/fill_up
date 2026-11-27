@@ -8,7 +8,7 @@ Everything to paste into the Chrome Web Store Developer Dashboard when publishin
 
 **Summary** (132 characters at most):
 
-> Fill job applications in one click from a profile kept only in your browser. Never submits, never sends your data anywhere.
+> Fill once, apply anywhere. Job applications filled in one click from a profile kept only in your browser. Never submits.
 
 **Category:** Productivity (Workflow & Planning)
 
@@ -31,7 +31,7 @@ Everything to paste into the Chrome Web Store Developer Dashboard when publishin
 > • Starts from your resume (PDF or Word).
 > • Knows the questions every company asks, including work authorization and voluntary self-identification, all optional.
 > • Retries phone numbers and dates in another format when a form rejects them.
-> • A practice application to try it safely.
+> • A test application to try it safely.
 > • Light and dark themes.
 > • Optional AI that runs on your own computer: drafts answers to open questions, answers unusual questions (always flagged for you to check), and suggests skills.
 >

@@ -1,5 +1,5 @@
-// Drives the real extension through setup and a practice fill, checks the
-// practice flow end to end, and saves the README and store screenshots.
+// Drives the real extension through setup and a fill of the test application,
+// checks that flow end to end, and saves the README and store screenshots.
 // Run: node test/screenshots.js   (needs Playwright and Chrome, like the other tests)
 const { chromium } = require('playwright');
 const path = require('path');
@@ -68,7 +68,7 @@ async function shot(page, name, opts) {
   await shot(o, 'profile-dark');
   await o.evaluate(() => FillupTheme.set('light'));
 
-  // The practice application, filled through the extension
+  // The test application, filled through the extension
   const practiceUrl = `chrome-extension://${id}/practice/index.html`;
   const pr = await ctx.newPage();
   watch(pr, 'practice');
@@ -160,5 +160,5 @@ async function shot(page, name, opts) {
 
   assert.deepStrictEqual(errors, []);
   await ctx.close();
-  console.log('Practice flow passed. Screenshots saved in docs/images.');
+  console.log('Test application flow passed. Screenshots saved in docs/images.');
 })().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });

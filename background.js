@@ -25,7 +25,7 @@ function flag(tabId, title) {
 
 // Calls globalThis.__fillup[fn] (or __fillupPanel when fn starts with "panel.")
 // in the page. where: { id, url }. frames: 'all' or a frame id.
-// The practice application is an extension page, where scripts cannot be
+// The test application is an extension page, where scripts cannot be
 // injected, so it loads Fillup's scripts itself and is reached by message.
 async function pageCall(where, frames, fn, args) {
   args = args || [];
@@ -58,7 +58,7 @@ async function loadScripts(where, frames, files) {
 // ---------- a fill ----------
 
 // Without the "tabs" permission an extension page's address may be hidden, so
-// ask the practice application directly whether this tab is it.
+// ask the test application directly whether this tab is it.
 async function resolve(where) {
   if (where.url) return where;
   const r = await chrome.runtime.sendMessage({ type: 'fillup-practice', tabId: where.id, fn: 'ping' }).catch(() => null);
@@ -161,10 +161,8 @@ async function aiPass(where, report, profile) {
     return;
   }
   let filled = 0;
-  for (const m of map) {
-    const it = unknown[m.q];
-    const c = choices.find((x) => x.id === m.id);
-    if (!it || !c) continue;
+  for (const { q, choice: c } of FillupRules.applyAiMap(map, unknown.length, choices)) {
+    const it = unknown[q];
     const [res] = await pageCall(where, it.frameId || 0, 'fillOne', [it.fid, c.value, { status: 'check', key: c.key || '' }]).catch(() => [null]);
     const out = res && res.result;
     if (!out || !out.ok) continue;
@@ -227,7 +225,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
       }
       case 'report': {
         const frames = await pageCall(where, 'all', 'describePage');
-        const place = isPractice(where.url) ? 'the practice application' : new URL(where.url || 'https://unknown').hostname;
+        const place = isPractice(where.url) ? 'the test application' : new URL(where.url || 'https://unknown').hostname;
         const text = `Fillup ${chrome.runtime.getManifest().version} problem report for ${place}\n(control structure only, no typed values)\n\n`
           + frames.map((f) => f.result).filter(Boolean).join('\n');
         return { ok: true, text };

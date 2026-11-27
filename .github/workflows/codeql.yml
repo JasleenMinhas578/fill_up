@@ -1,0 +1,32 @@
+name: CodeQL
+
+# GitHub's code scanner reads Fillup's own JavaScript for security bugs
+# (unsafe HTML, code injection, data leaks) on every push and once a week.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1'
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript
+          queries: security-extended
+          # Bundled third-party libraries are scanned by their own projects.
+          config: |
+            paths-ignore:
+              - lib/web-llm
+              - lib/pdfjs
+              - lib/zod.js
+              - lib/models
+      - uses: github/codeql-action/analyze@v3

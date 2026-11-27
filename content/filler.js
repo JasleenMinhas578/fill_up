@@ -113,11 +113,20 @@
     return null;
   }
 
+  // Only fields a person can actually see are filled. Pages sometimes hide
+  // trap fields (pushed off screen, transparent, one pixel wide) to collect
+  // details the visible form never asked for; those are left alone.
   function visible(el) {
     const r = el.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) return false;
-    const cs = getComputedStyle(el);
-    return cs.visibility !== 'hidden' && cs.display !== 'none';
+    if (r.width < 4 || r.height < 4) return false;
+    const pageW = Math.max(document.documentElement.scrollWidth, innerWidth);
+    const pageH = Math.max(document.documentElement.scrollHeight, innerHeight);
+    if (r.right + scrollX <= 0 || r.bottom + scrollY <= 0 || r.left + scrollX >= pageW || r.top + scrollY >= pageH) return false;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) === 0) return false;
+    }
+    return true;
   }
 
   function collect(root, out) {
