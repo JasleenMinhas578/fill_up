@@ -163,7 +163,7 @@
     sh.adoptedStyleSheets = [sheet];
 
     const groups = { check: [], none: [], filled: [] };
-    for (const it of r.items) groups[it.status].push(it);
+    for (const it of r.items) if (groups[it.status]) groups[it.status].push(it);
     const META = {
       check: { label: 'to check', color: '#f2c200', how: 'I filled these, but a second pair of eyes helps. Click one to see it on the page, then tick it if it looks right.' },
       none: { label: 'not filled', color: '#b93426', how: 'I left these for you rather than guess. Type an answer right here and press Fill, or click a question to jump to it.' },

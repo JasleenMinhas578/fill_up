@@ -266,6 +266,8 @@
   // Fields Fillup has filled carry a marker, so a second click on the icon can
   // report them as its own work instead of "already had a value".
   const stamp = (el, status) => { if (status) el.setAttribute('data-fillup', status); else el.removeAttribute('data-fillup'); };
+  // The page can set this attribute too, so only Fillup's own two values count.
+  const stamped = (el) => (/^(filled|check)$/.test(el.getAttribute('data-fillup')) ? el.getAttribute('data-fillup') : '');
 
   function mark(el, status) {
     st.marks.push({ el, outline: el.style.outline, offset: el.style.outlineOffset });
@@ -371,10 +373,10 @@
         if (!lab) continue;
         const shown = labelText(el);
         if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) {
-          if (!el.hasAttribute('data-fillup')) { already++; continue; }
+          if (!stamped(el)) { already++; continue; }
           decide(describe(el, lab));
-          mark(el, el.getAttribute('data-fillup'));
-          add(el, 'custom', lab, el.getAttribute('data-fillup'), shown);
+          mark(el, stamped(el));
+          add(el, 'custom', lab, stamped(el), shown);
           continue;
         }
         const d = decide(describe(el, lab));
@@ -395,10 +397,10 @@
         const usable = radios.filter((r) => !r.disabled);
         if (!usable.length) continue;
         const picked = usable.find((r) => r.checked);
-        if (picked && picked.hasAttribute('data-fillup')) {
+        if (picked && stamped(picked)) {
           const lab = groupLabel(usable);
           decide(describe(el, lab));
-          const again = picked.getAttribute('data-fillup');
+          const again = stamped(picked);
           st.undo.push({ kind: 'radio', el: picked });
           mark(picked.closest('label') || picked.parentElement || picked, again);
           add(picked, 'radio', lab, again, labelFor(picked) || picked.value, { radios: usable, optLabels: usable.map((r) => labelFor(r) || r.value) });
@@ -430,7 +432,7 @@
       if (type === 'file') {
         const what = desc.label + ' ' + desc.attr;
         if (el.files && el.files.length) {
-          if (!el.hasAttribute('data-fillup')) { already++; continue; }
+          if (!stamped(el)) { already++; continue; }
           st.undo.push({ kind: 'file', el });
           add(el, 'file', rawLabel || 'Resume', 'check', 'Attached ' + el.files[0].name, { cat: 'Documents' });
           continue;
@@ -470,11 +472,11 @@
       if (tag === 'SELECT') {
         if (el.multiple) { add(el, 'select', rawLabel, 'none', 'Pick-several list: choose yourself'); continue; }
         if (el.selectedIndex > 0 && el.value) {
-          if (!el.hasAttribute('data-fillup')) { already++; continue; }
+          if (!stamped(el)) { already++; continue; }
           decide(desc);
           st.undo.push({ kind: 'value', el, prev: '' });   // Fillup only fills empty fields
-          mark(hiddenList ? el.parentElement : el, el.getAttribute('data-fillup'));
-          add(el, 'select', rawLabel, el.getAttribute('data-fillup'), clean(el.options[el.selectedIndex].textContent));
+          mark(hiddenList ? el.parentElement : el, stamped(el));
+          add(el, 'select', rawLabel, stamped(el), clean(el.options[el.selectedIndex].textContent));
           continue;
         }
         const d = decide(desc);
@@ -496,11 +498,11 @@
 
       // Text inputs and textareas.
       if (el.value) {
-        if (!el.hasAttribute('data-fillup')) { already++; continue; }
+        if (!stamped(el)) { already++; continue; }
         decide(desc);
         st.undo.push({ kind: 'value', el, prev: '' });
-        mark(el, el.getAttribute('data-fillup'));
-        add(el, 'text', rawLabel || el.name, el.getAttribute('data-fillup'), el.value);
+        mark(el, stamped(el));
+        add(el, 'text', rawLabel || el.name, stamped(el), el.value);
         continue;
       }
       const d = decide(desc);
