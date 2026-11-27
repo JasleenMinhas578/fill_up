@@ -36,6 +36,8 @@ eq(eth('South Asian', ['East Asian', 'South Asian', 'Southeast Asian']), 'South 
 eq(eth('Indian', ['American Indian or Alaska Native', 'White']), null);
 eq(key('Country of citizenship'), 'citizenship');
 eq([key('Where were you born?'), key('When were you born?')], [null, 'dateOfBirth']);
+eq([key('Phone (include country code)'), key('Mobile number (with country code)'), key('Phone (including the country code)')], ['phone', 'phone', 'phone']);
+eq([key('Phone country code'), key('Zip code'), key('Postal code (include country code)'), key('Phone code')], [null, 'postalCode', 'postalCode', null]);
 const ch = R.aiChoices({ personal: { firstName: 'A', dateOfBirth: '2001-01-01' }, links: {}, common: { workAuth: 'Yes', gender: 'Woman' }, education: [{ school: 'MUN', start: '2020-01' }], experience: [], skills: ['SQL'], custom: [{ q: 'Do you drive?', a: 'Yes' }], extraLinks: [] });
 eq(ch.map((c) => c.id), ['firstName', 'gender', 'eduSchool', 'skills', 'saved1']);
 ok(/Skills: SQL/.test(R.profileText({ experience: [], education: [], skills: ['SQL'] })));
