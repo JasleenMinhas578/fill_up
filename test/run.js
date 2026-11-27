@@ -167,6 +167,10 @@ let dbg = null;
   await page.fill('#fav', '');
   await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq(await val('fav'), 'Python');
+  // a job entry that already has a value still uses up job 1, so entry 2 gets job 2
+  await page.setContent('<section id="experience"><h2>Work experience</h2><label>Job title <input id="t1" value="Co-op Analyst"></label><label>Company <input id="c1"></label><label>Job title <input id="t2"></label><label>Company <input id="c2"></label></section>');
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq([await val('c1'), await val('t2'), await val('c2')], ['Acme', 'Tutor', 'Memorial University']);
 
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });

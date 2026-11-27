@@ -373,8 +373,8 @@
         if (!lab) continue;
         const shown = labelText(el);
         if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) {
+          decide(describe(el, lab));   // even when skipped, so job 2 still gets job 2's data
           if (!stamped(el)) { already++; continue; }
-          decide(describe(el, lab));
           mark(el, stamped(el));
           add(el, 'custom', lab, stamped(el), shown);
           continue;
@@ -406,7 +406,7 @@
           add(picked, 'radio', lab, again, labelFor(picked) || picked.value, { radios: usable, optLabels: usable.map((r) => labelFor(r) || r.value) });
           continue;
         }
-        if (picked) { already++; continue; }
+        if (picked) { decide(describe(el, groupLabel(usable))); already++; continue; }
         const rawLabel = groupLabel(usable);
         const optLabels = usable.map((r) => labelFor(r) || r.value);
         const desc = describe(el, rawLabel);
@@ -472,8 +472,8 @@
       if (tag === 'SELECT') {
         if (el.multiple) { add(el, 'select', rawLabel, 'none', 'Pick-several list: choose yourself'); continue; }
         if (el.selectedIndex > 0 && el.value) {
-          if (!stamped(el)) { already++; continue; }
           decide(desc);
+          if (!stamped(el)) { already++; continue; }
           st.undo.push({ kind: 'value', el, prev: '' });   // Fillup only fills empty fields
           mark(hiddenList ? el.parentElement : el, stamped(el));
           add(el, 'select', rawLabel, stamped(el), clean(el.options[el.selectedIndex].textContent));
@@ -498,8 +498,8 @@
 
       // Text inputs and textareas.
       if (el.value) {
-        if (!stamped(el)) { already++; continue; }
         decide(desc);
+        if (!stamped(el)) { already++; continue; }
         st.undo.push({ kind: 'value', el, prev: '' });
         mark(el, stamped(el));
         add(el, 'text', rawLabel || el.name, stamped(el), el.value);
