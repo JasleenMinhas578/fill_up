@@ -12,7 +12,7 @@ Everything you enter on Fillup's profile page: your name, contact details, addre
 
 Only in your browser's own storage (IndexedDB), on your computer, encrypted with AES-GCM under a key derived from your passphrase. Fillup has no server and no account, and it does not use Chrome's sync storage. Nobody, including the developer, can see or recover your data.
 
-The encryption key is kept in memory until the browser closes. If you turn on "Don't ask for my passphrase on this computer", a copy of the key is also kept in the browser's local extension storage so the profile opens without the passphrase; anyone who can use your browser can then open it. "Lock" removes that copy. By default Fillup also locks itself after a day without use; this can be changed or turned off on the profile page.
+The encryption key is kept in memory until the browser closes. If you turn on "Don't ask for my passphrase on this computer", a copy of the key is also kept in the browser's IndexedDB, in a form the browser will not hand out as raw bytes, so the profile opens without the passphrase; anyone who can use your browser can then open it. "Lock" removes that copy. By default Fillup also locks itself after a day without use; this can be changed or turned off on the profile page.
 
 ## What Fillup sends
 

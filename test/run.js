@@ -170,7 +170,7 @@ let dbg = null;
 
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
-  await ctx.addInitScript(() => {
+  const mockChrome = () => {
     const area = (store) => {
       const get = () => JSON.parse(store.getItem('s') || '{}');
       return {
@@ -181,7 +181,8 @@ let dbg = null;
     };
     const keyed = (name) => ({ getItem: () => localStorage.getItem(name), setItem: (k, v) => localStorage.setItem(name, v), clear: () => localStorage.removeItem(name) });
     window.chrome = { storage: { session: area(keyed('mock-session')), local: area(keyed('mock-local')) } };
-  });
+  };
+  await ctx.addInitScript(mockChrome);
   const op = await ctx.newPage();
   dbg = op;
   op.on('request', (r) => { if (!r.url().startsWith('file:')) requests.push(r.url()); });
@@ -243,16 +244,32 @@ let dbg = null;
   eq(round, { changed: true, after: 'Asha', resName: 'cv.pdf', wrong: 'That passphrase does not open this backup.',
     bad: 'This backup is damaged or has been changed.', untouched: 'Asha', oldWorks: true, restored: 'Asha', resume: 'cv.pdf' });
   // "don't ask again": the vault stays open after the session key is gone, until it is locked
+  // The kept key is a non-extractable CryptoKey in IndexedDB, never raw bytes in local storage.
   const stay = await op.evaluate(async () => {
+    const stayKey = () => new Promise((res) => { const r = indexedDB.open('fillup'); r.onsuccess = () => { const g = r.result.transaction('keys').objectStore('keys').get('stay'); g.onsuccess = () => { r.result.close(); res(g.result); }; }; });
+    const rawLocal = () => 'fillupKey' in JSON.parse(localStorage.getItem('mock-local') || '{}');
     await Vault.setStayUnlocked(true);
+    const local = rawLocal();
+    const extractable = (await stayKey()).extractable;
     localStorage.removeItem('mock-session');
     const kept = (await Vault.status()).unlocked;
+    const name = (await Vault.getProfile()).personal.firstName;
+    // an older version's raw key in local storage moves into IndexedDB and keeps working
+    await Vault.unlock('correct horse');
+    const { fillupKey } = await chrome.storage.session.get('fillupKey');
+    await Vault.lock();
+    await chrome.storage.local.set({ fillupKey });
+    const migrated = (await Vault.status()).unlocked && (await Vault.getProfile()).personal.firstName;
+    const movedOut = !rawLocal() && (await stayKey()).extractable === false;
+    await Vault.lock();
+    const lockedGone = !(await stayKey()) && !(await Vault.status()).unlocked;
+    await Vault.unlock('correct horse');
     await Vault.setStayUnlocked(false);
     localStorage.removeItem('mock-session');
-    const asks = !(await Vault.status()).unlocked;
-    return { kept, asks };
+    const asks = !(await Vault.status()).unlocked && !(await stayKey());
+    return { local, extractable, kept, name, migrated, movedOut, lockedGone, asks };
   });
-  eq(stay, { kept: true, asks: true });
+  eq(stay, { local: false, extractable: false, kept: true, name: 'Asha', migrated: 'Asha', movedOut: true, lockedGone: true, asks: true });
   const auto = await op.evaluate(async () => {
     await Vault.unlock('correct horse');
     await Vault.setAutoLock(15);
@@ -290,6 +307,24 @@ let dbg = null;
   await op.fill('#pass1', 'correct horse'); await op.click('#gate-go');
   await op.waitForSelector('#app:not([hidden])');
   eq(await first.inputValue(), 'Asha');
+
+  // A vault saved by an older version (database version 1, key in local storage) still opens.
+  const oldCtx = await browser.newContext();
+  await oldCtx.addInitScript(mockChrome);
+  const old = await oldCtx.newPage();
+  await old.goto('file://' + path.join(root, 'practice/index.html'));
+  await old.addScriptTag({ path: path.join(root, 'lib/vault.js') });
+  const upgraded = await old.evaluate(async ({ records, fillupKey }) => {
+    await new Promise((res) => {
+      const r = indexedDB.open('fillup', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); for (const [k, v] of Object.entries(records)) t.objectStore('kv').put(v, k); t.oncomplete = () => { r.result.close(); res(); }; };
+    });
+    await chrome.storage.local.set({ fillupStay: true, fillupKey });
+    return (await Vault.status()).unlocked && (await Vault.getProfile()).personal.firstName;
+  }, await op.evaluate(async () => ({ records: (await Vault.exportBackup()).records, fillupKey: (await chrome.storage.session.get('fillupKey')).fillupKey })));
+  eq(upgraded, 'Asha');
+  await oldCtx.close();
 
   eq(requests, [], 'no network requests');
   await browser.close();
