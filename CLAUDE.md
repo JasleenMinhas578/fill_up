@@ -15,7 +15,7 @@ Chrome MV3 extension that fills job applications from a profile encrypted in the
 
 ## Commands
 - Tests (Playwright installed globally, so no `node_modules` ends up in the folder Chrome loads):
-  `npm i -g playwright@1 && playwright install chromium`, then
+  `npm i -g playwright@1.65.1 && playwright install chromium`, then
   `NODE_PATH="$(npm root -g)" node test/run.js` (also `test/extension.js`, `test/security.js`, `test/screenshots.js`).
 - Build the store zip: `bash scripts/build.sh` → `dist/fillup-<version>.zip`.
 - There's no lint or type check in the repo.

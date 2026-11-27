@@ -4,14 +4,17 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     # Stop a stuck run after 20 minutes instead of GitHub's default of 6 hours.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # Playwright is installed globally, so the repository folder stays loadable as an
@@ -19,7 +22,7 @@ jobs:
       # The tests use Playwright's Chromium: official Google Chrome no longer loads
       # unpacked extensions from the command line.
       - name: Install Playwright and its Chromium
-        run: npm install -g playwright@1 && playwright install --with-deps chromium
+        run: npm install -g playwright@1.65.1 && playwright install --with-deps chromium
       - name: Rules, resume reader, form fill and vault
         run: NODE_PATH="$(npm root -g)" xvfb-run -a node test/run.js
       - name: The real extension
