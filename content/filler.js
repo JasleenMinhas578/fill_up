@@ -595,7 +595,21 @@
       add(btn, 'hint', title, 'none', `${left} more ${left === 1 ? one : many} saved. Click "${name}" on the page, then click Fillup again.`, { cat: title });
     }
 
-    return { items, already };
+    // Nothing here: the form may sit in a frame from another site, which Fillup can't reach.
+    return { items, already, frame: items.length || already ? '' : formFrame() };
+  }
+
+  // The largest visible frame from another site, so the panel can link to it.
+  function formFrame() {
+    let best = '', area = 0;
+    for (const f of deepAll('iframe[src]')) {
+      let u;
+      try { u = new URL(f.src, location.href); } catch (e) { continue; }
+      if (!/^https?:$/.test(u.protocol) || u.origin === location.origin || !visible(f)) continue;
+      const r = f.getBoundingClientRect();
+      if (r.width * r.height > area) { area = r.width * r.height; best = u.href; }
+    }
+    return best;
   }
 
   function undo() {

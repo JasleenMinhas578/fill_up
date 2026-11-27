@@ -101,6 +101,8 @@ async function fill(where) {
     report.already += f.result.already || 0;
     for (const it of f.result.items) report.items.push(Object.assign({ frameId: f.frameId }, it));
   }
+  const top = (frames || []).find((f) => f.frameId === 0 && f.result);
+  if (!report.items.length && !report.already && top && top.result.frame) report.frame = String(top.result.frame);
   await loadScripts(where, 0, ['content/panel.js']);
   await pageCall(where, 0, 'panel.show', [report]);
   await chrome.storage.local.set(isPractice(where.url) ? { fillupPracticed: true } : { fillupFilledReal: true });

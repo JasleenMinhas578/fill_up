@@ -201,6 +201,23 @@ let dbg = null;
   const cyRep = await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq([await val('cy'), cyRep.items[0].detail], ["St. John's, NL", "St. John's, NL"]);
 
+  // a form in a frame from another site: the panel links to it
+  const fp = await browser.newPage();
+  await fp.route('https://jobs.example.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<label>Email <input></label>' }));
+  await fp.setContent('<h1>Apply</h1><iframe src="https://jobs.example.com/apply?id=7" style="width:700px;height:500px"></iframe>');
+  for (const f of ['content/rules.js', 'content/filler.js', 'content/panel.js']) await fp.addScriptTag({ path: path.join(root, f) });
+  const inFrame = await fp.evaluate(async (d) => {
+    const r = await window.__fillup.run(d);
+    const a0 = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) { return (window.__shadow = a0.call(this, o)); };   // to read the closed panel
+    window.__fillupPanel.show(r);
+    const a = window.__shadow.querySelector('.next a');
+    return [r.frame, window.__shadow.querySelector('.lead').textContent, a.textContent, a.href, a.target, a.rel];
+  }, { profile, resume });
+  eq(inFrame, ['https://jobs.example.com/apply?id=7', 'The form is in a frame from jobs.example.com', 'Open the form directly',
+    'https://jobs.example.com/apply?id=7', '_blank', 'noopener noreferrer']);
+  await fp.close();
+
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
   const mockChrome = () => {

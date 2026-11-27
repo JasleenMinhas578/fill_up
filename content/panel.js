@@ -44,6 +44,7 @@
     .meter { display: flex; height: 8px; margin: 8px 16px 0; border-radius: 4px; overflow: hidden; background: var(--soft); }
     .meter i { display: block; height: 100%; }
     .next { padding: 8px 16px 12px; color: var(--muted); }
+    .next a { color: var(--ink); font-weight: 600; }
 
     .tabs { display: flex; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--tint); }
     .tab { flex: 1; padding: 9px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; }
@@ -169,6 +170,10 @@
       none: { label: 'not filled', color: '#b93426', how: 'I left these for you rather than guess. Type an answer right here and press Fill, or click a question to jump to it.' },
       filled: { label: 'filled', color: '#1e8e5a', how: 'These are done and outlined in green on the page. Click one to see it.' },
     };
+    // A form in a frame from another site: link to it (http and https only).
+    let frame = null;
+    try { frame = r.frame ? new URL(r.frame) : null; } catch (e) { frame = null; }
+    if (frame && !/^https?:$/.test(frame.protocol)) frame = null;
     let current = keep && keep.current && groups[keep.current] ? keep.current : groups.check.length ? 'check' : groups.none.length ? 'none' : 'filled';
 
     const box = el('div', { class: 'box ' + (r.theme === 'dark' || r.theme === 'light' ? r.theme : 'system') });
@@ -320,6 +325,11 @@
       if (n) steps.push(`fill ${plural(n, 'field', 'fields')} yourself`);
       next.textContent = (steps.length ? 'Up next: ' + steps.join(', then ') + '.' : total ? 'All done! Have a read through, then submit it yourself.' : '')
         + (r.already ? ` ${plural(r.already, 'field', 'fields')} already had a value and ${r.already === 1 ? 'was' : 'were'} left alone.` : '');
+      if (!total && !r.already && frame) {
+        lead.textContent = `The form is in a frame from ${frame.hostname}`;
+        next.replaceChildren('Fillup cannot reach it from this page. ',
+          el('a', { href: frame.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open the form directly' }), ', then click Fillup again.');
+      }
       mini.textContent = `${f + c} filled · ${c} to check · ${n} empty`;
       tabs.replaceChildren(...['check', 'none', 'filled'].map((k) => {
         const sw = el('span', { class: 'sw' });

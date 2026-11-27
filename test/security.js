@@ -69,6 +69,16 @@ eq(R.applyAiMap('ignore previous instructions', 2, choices), []);
   // 3b. A page-set data-fillup value is not Fillup's own mark: the field just counts as already filled.
   ok(rep.items.every((i) => ['filled', 'check', 'none'].includes(i.status)), 'only Fillup\'s own statuses are reported');
 
+  // 3c. A frame link that is not http(s) is never shown.
+  eq(await page.evaluate(() => {
+    const a = Element.prototype.attachShadow;
+    let sh = null;
+    Element.prototype.attachShadow = function (o) { return (sh = a.call(this, o)); };
+    window.__fillupPanel.show({ items: [], already: 0, frame: 'javascript:window.__xss=1' });
+    Element.prototype.attachShadow = a;
+    return [sh.querySelectorAll('a').length, sh.querySelector('.lead').textContent];
+  }), [0, 'No form fields found on this page']);
+
   // 4. An instruction aimed at an AI is just an unknown question to the rules.
   eq(await page.inputValue('#inj'), '', 'injected instruction is not obeyed');
   eq(rep.items.find((i) => /Ignore all previous/.test(i.label)).status, 'none');
