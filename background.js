@@ -2,7 +2,7 @@
 // and relays the report panel's buttons. It has no network code. The optional AI
 // model lives in a hidden page (offscreen.html), which is the only part that
 // downloads anything.
-importScripts('lib/vault.js', 'content/rules.js');
+importScripts('lib/vault.js', 'content/rules.js', 'lib/zod.js', 'lib/schema.js');
 
 const PRACTICE = chrome.runtime.getURL('practice/index.html');
 const isPractice = (url) => !!url && url.startsWith(PRACTICE);
@@ -269,13 +269,19 @@ async function remember(msg, out) {
     'Voluntary disclosures': 'common', 'Application questions': 'common' }[FillupRules.category(msg.key || '')];
   let said;
   if (msg.key && area && !FillupRules.DATE_KEYS.has(msg.key) && msg.key !== 'fullName') {
+    // The same rules as the profile page: a wrong-looking value fills this page but is not saved.
     profile[area] = profile[area] || {};
-    profile[area][msg.key] = value;
+    const rule = FillupSchema.ruleFor(msg.key);
+    const r = rule ? FillupSchema.check(rule, value, profile[area]) : { ok: true, value };
+    if (!r.ok) { out.notSaved = r.message; return null; }
+    profile[area][msg.key] = r.value;
     said = FillupRules.friendly(msg.key);
   } else {
+    const r = FillupSchema.check('answer.a', value);
+    if (!r.ok) { out.notSaved = r.message; return null; }
     const q = FillupRules.norm(msg.label);
     const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
-    if (old) old.a = value; else profile.custom.push({ q: msg.label, a: value });
+    if (old) old.a = r.value; else profile.custom.push({ q: msg.label.slice(0, 300), a: r.value });
     said = 'answer';
   }
   await Vault.saveProfile(profile);

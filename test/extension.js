@@ -71,7 +71,7 @@ async function fresh(file) {
   p = t.profile;
   assert.deepStrictEqual([p.personal.firstName, p.personal.lastName, p.personal.email, p.personal.phone], ['Jordan', 'Lee', 'jordan.lee@example.com', '(705) 555-0199']);
   assert.deepStrictEqual([p.personal.address1, p.personal.city, p.personal.province, p.personal.postalCode], ['104 Yorkshire Dr', 'Barrie', 'Ontario', 'L9J 1B4']);
-  assert.deepStrictEqual(p.experience.map((e) => [e.title, e.company, e.start, e.end, e.description]), [['Junior Developer', 'Acme Corp', '2023-05', '', 'Wrote APIs for the billing system.\nFixed bugs.']]);
+  assert.deepStrictEqual(p.experience.map((e) => [e.title, e.company, e.start, e.end || '', e.description]), [['Junior Developer', 'Acme Corp', '2023-05', '', 'Wrote APIs for the billing system.\nFixed bugs.']]);
   assert.deepStrictEqual(p.education.map((e) => [e.school, e.degree, e.field]), [['University of Toronto', 'B.Sc.', 'Computer Science']]);
   assert.deepStrictEqual(p.skills, ['Python', 'JavaScript', 'Git', 'Docker']);
   assert.deepStrictEqual([t.errors, t.outside], [[], []]);

@@ -222,7 +222,8 @@
         it.detail = res.shown || input.value;
         it.cat = it.cat || 'Your answers';
         groups.filled.push(it);
-        say(!res.remembered ? 'Filled!' : res.remembered === 'answer' ? 'Filled, and I will remember this answer next time.'
+        say(res.notSaved ? `Filled on this page, but not saved to your profile: ${res.notSaved}`
+          : !res.remembered ? 'Filled!' : res.remembered === 'answer' ? 'Filled, and I will remember this answer next time.'
           : `Filled, and saved to your profile as your ${res.remembered}.`);
         if (!groups.none.length) current = groups.check.length ? 'check' : 'filled';
         draw();

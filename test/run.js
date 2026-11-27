@@ -68,6 +68,19 @@ eq(rs.education, [{ school: 'Memorial University of Newfoundland', degree: 'Mast
 eq(rs.experience.map((e) => [e.title, e.company, e.start, e.end]), [['Software Developer (Co-op)', 'Enaimco', '2026-01', '2026-08'], ['Data Analyst', 'Sun Life Global Solutions', '2024-07', '2024-11']]);
 ok(rs.experience[0].description.endsWith('under 5 minutes.'), 'wrapped bullet joined'); eq(rs.skills, ['Java', 'Python', 'SQL']);
 
+// ---- validation rules (Zod) ----
+require('../lib/zod.js');
+const S = require('../lib/schema.js');
+const okv = (r, v, e) => { const x = S.check(r, v, e); return x.ok ? x.value : 'NO'; };
+eq([okv('personal.firstName', 'Zoë'), okv('personal.firstName', 'R2D2'), okv('personal.firstName', '')], ['Zoë', 'NO', '']);
+eq([okv('personal.email', 'A@Example.com'), okv('personal.email', 'asha@')], ['a@example.com', 'NO']);
+eq([okv('personal.phone', '+1 (709) 555-0100'), okv('personal.phone', '(705) 555-0199'), okv('personal.phone', '12')], ['+1 (709) 555-0100', '(705) 555-0199', 'NO']);
+eq([okv('personal.postalCode', 'a1c1a1', { country: 'Canada' }), okv('personal.postalCode', '123', { country: 'Canada' })], ['A1C 1A1', 'NO']);
+eq([okv('links.linkedin', 'linkedin.com/in/asha'), okv('links.linkedin', 'https://github.com/asha'), okv('links.website', 'not a link')], ['https://linkedin.com/in/asha', 'NO', 'NO']);
+eq([okv('exp.end', '2024-01', { start: '2025-01' }), okv('edu.gpa', '3.7/4.0'), okv('edu.gpa', 'good')], ['NO', '3.7/4.0', 'NO']);
+const cl = S.cleanProfile({ personal: { firstName: 'A1', email: 'a@b.co' }, skills: ['SQL', 'sql'] });
+eq([cl.profile.personal, cl.profile.skills, cl.dropped.length], [{ email: 'a@b.co' }, ['SQL'], 1]);
+
 const profile = {
   personal: { firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com', phone: '+1 (709) 555-0100', address1: '1 Water St', city: "St. John's", province: 'Newfoundland and Labrador', postalCode: 'A1A 1A1', country: 'Canada', dateOfBirth: '2001-04-09' },
   links: { linkedin: 'https://linkedin.com/in/asha', twitter: 'https://x.com/asha' },
@@ -192,6 +205,15 @@ let dbg = null;
   ok(!raw.includes('Asha') && !raw.includes('cv.pdf'), 'stored data must be encrypted');
   await op.reload(); await op.waitForSelector('#app:not([hidden])');
   eq(await first.inputValue(), 'Asha');
+  // a wrong-looking value is flagged and not saved; the last good value stays
+  await first.fill('R2D2');
+  await first.blur();
+  ok((await op.locator('#s-personal .field-error').first().textContent()).includes('letters only'), 'name error shown');
+  await op.waitForFunction(() => document.getElementById('saved').textContent.includes('marked in red'));
+  eq((await op.evaluate(() => Vault.getProfile())).personal.firstName, 'Asha');
+  await first.fill('Asha');
+  await first.blur();
+  await op.waitForFunction(() => /^Saved \d/.test(document.getElementById('saved').textContent));
   await op.screenshot({ path: path.join(root, 'test/shot-options.png') });
   await op.click('#lock'); await op.waitForSelector('#gate:not([hidden])');
   eq(await op.textContent('#gate-title'), 'Unlock Fillup');

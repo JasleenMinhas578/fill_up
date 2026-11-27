@@ -203,7 +203,9 @@
     try {
       await Vault.saveProfile(profile);
       drawNav();
-      $('saved').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const when = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const left = [...bad].filter((c) => c.isConnected).length;
+      $('saved').textContent = left ? `Saved ${when}, except ${left} field${left === 1 ? '' : 's'} marked in red` : 'Saved ' + when;
     } catch (e) {
       $('saved').textContent = 'Not saved: Fillup is locked. Reload this page and unlock.';
     }
@@ -214,7 +216,10 @@
   // Reads a resume on this computer and merges what it finds into the profile:
   // blank fields are filled, and empty lists (schools, jobs, skills) are set.
   async function importResume(file) {
-    const { draft, notes } = FillupResume.parse(await FillupResume.readFile(file));
+    const parsed = FillupResume.parse(await FillupResume.readFile(file));
+    const cleaned = FillupSchema.cleanProfile(parsed.draft);
+    const draft = cleaned.profile;
+    const notes = parsed.notes.concat(cleaned.dropped.map((d) => 'Left out ' + d));
     const added = [];
     for (const k of ['personal', 'links']) {
       for (const [a, b] of Object.entries(draft[k])) if (b && !profile[k][a]) profile[k][a] = b;
@@ -268,13 +273,50 @@
     const d = profile.draft;
     if (!d) return null;
     return h('div', { class: 'notice', role: 'status' },
-      h('h3', { text: `Draft made from ${d.file}` }),
-      h('p', { text: (d.found.length ? `Fillup read ${d.found.join(', ')}. ` : '') + 'It reads resumes with simple rules, so go through each section and correct anything it got wrong. Every field below can be edited.' }),
+      h('h3', { text: d.imported ? `Imported from ${d.file}` : `Draft made from ${d.file}` }),
+      h('p', { text: d.imported ? 'Some details did not look right, so they were left out. Add them again below if you need them.'
+        : (d.found.length ? `Fillup read ${d.found.join(', ')}. ` : '') + 'It reads resumes with simple rules, so go through each section and correct anything it got wrong. Every field below can be edited.' }),
       d.notes.length ? h('ul', {}, d.notes.map((n) => h('li', { text: n }))) : null,
       h('div', { class: 'actions' }, h('button', { type: 'button', text: 'Done checking', onclick: () => { delete profile.draft; queueSave(); render(); } })));
   }
 
   // ---------- form pieces ----------
+
+  // Validation: each field is checked with Fillup's Zod rules (lib/schema.js).
+  // Nothing is required. A value that breaks a rule is not saved: the field is
+  // marked, says what to fix, and the last good value stays in the profile.
+  const bad = new Set();
+  const hasRule = (rule) => !!(rule && globalThis.FillupSchema && FillupSchema.rules.includes(rule));
+
+  function validated(ctl, rule, entry, assign) {
+    if (!hasRule(rule)) {
+      ctl.addEventListener('input', () => { assign(ctl.value.trim()); queueSave(); });
+      return null;
+    }
+    const err = h('span', { class: 'field-error', role: 'alert', id: 'err-' + Math.random().toString(36).slice(2, 9) });
+    let touched = false;
+    const run = (final) => {
+      const r = FillupSchema.check(rule, ctl.value, entry);
+      if (r.ok) {
+        bad.delete(ctl);
+        err.textContent = '';
+        ctl.removeAttribute('aria-invalid');
+        assign(r.value);
+        if (final && ctl.value !== r.value && r.value) ctl.value = r.value;   // tidy on leaving: https://, capitals, spacing
+        return;
+      }
+      bad.add(ctl);
+      if (final || touched) {
+        err.textContent = r.message;
+        ctl.setAttribute('aria-invalid', 'true');
+        ctl.setAttribute('aria-describedby', err.id);
+      }
+    };
+    ctl.addEventListener('input', () => { run(false); queueSave(); });
+    ctl.addEventListener('blur', () => { touched = true; run(true); queueSave(); });
+    if (ctl.value) setTimeout(() => { touched = true; run(true); }, 0);   // flag values saved before these rules existed
+    return err;
+  }
 
   function field(obj, key, label, o) {
     o = o || {};
@@ -287,22 +329,23 @@
       ctl = h('input', { type: o.type || 'text', list: o.list, autocomplete: 'off' });
     }
     ctl.value = obj[key] || '';
-    ctl.addEventListener('input', () => { obj[key] = ctl.value.trim(); queueSave(); });
-    return h('label', { class: o.wide ? 'wide' : null }, label, ctl);
+    const rule = o.rule || (o.area ? `${o.area}.${key}` : null);
+    const err = validated(ctl, o.options ? null : rule, obj, (v) => { obj[key] = v; });
+    return h('label', { class: o.wide ? 'wide' : null }, label, ctl, err);
   }
 
-  function simpleSection(title, hint, obj, defs, extra) {
+  function simpleSection(title, hint, obj, defs, extra, area) {
     return h('section', {}, h('h2', { text: title }), hint && h('p', { class: 'hint', text: hint }), extra,
-      h('div', { class: 'grid' }, defs.map((d) => field(obj, d[0], d[1], d[2]))));
+      h('div', { class: 'grid' }, defs.map((d) => field(obj, d[0], d[1], Object.assign({ area }, d[2])))));
   }
 
-  function listSection(title, hint, arr, defs, noun) {
+  function listSection(title, hint, arr, defs, noun, area) {
     const body = h('div');
     function draw() {
       body.replaceChildren(...arr.map((item, i) => h('div', { class: 'entry' },
         h('div', { class: 'entry-head' }, `${noun} ${i + 1}`,
           h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Remove', 'aria-label': 'Remove', onclick: () => { arr.splice(i, 1); draw(); queueSave(); } })),
-        h('div', { class: 'grid' }, defs.map((d) => field(item, d[0], d[1], d[2]))))));
+        h('div', { class: 'grid' }, defs.map((d) => field(item, d[0], d[1], Object.assign({ area }, d[2])))))));
     }
     draw();
     return h('section', {}, h('h2', { text: title }), h('p', { class: 'hint', text: hint }), body,
@@ -317,15 +360,15 @@
         const url = h('input', { type: 'url', 'aria-label': 'Link address', placeholder: 'https://' });
         name.value = l.label || '';
         url.value = l.url || '';
-        name.addEventListener('input', () => { l.label = name.value.trim(); queueSave(); });
-        url.addEventListener('input', () => { l.url = url.value.trim(); queueSave(); });
-        return h('div', { class: 'row' }, h('div', { class: 'grow' }, name), h('div', { class: 'grow' }, url),
+        const nameErr = validated(name, 'link.label', l, (v) => { l.label = v; });
+        const urlErr = validated(url, 'link.url', l, (v) => { l.url = v; });
+        return h('div', { class: 'row' }, h('div', { class: 'grow' }, name, nameErr), h('div', { class: 'grow' }, url, urlErr),
           h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Remove', 'aria-label': 'Remove', onclick: () => { profile.extraLinks.splice(i, 1); draw(); queueSave(); } }));
       }));
     }
     draw();
     return h('section', {}, h('h2', { text: 'Links' }),
-      h('div', { class: 'grid' }, LINKS.map((d) => field(profile.links, d[0], d[1], d[2]))),
+      h('div', { class: 'grid' }, LINKS.map((d) => field(profile.links, d[0], d[1], Object.assign({ area: 'links' }, d[2])))),
       h('p', { class: 'hint', text: 'More links: give each a name. Fillup uses it when a form asks for a link with that name, such as "Project link".' }),
       h('datalist', { id: 'dl-links' }, ['Project', 'Kaggle', 'Behance', 'Dribbble', 'Medium', 'YouTube', 'LeetCode', 'Stack Overflow', 'Google Scholar', 'Blog'].map((v) => h('option', { value: v }))),
       body,
@@ -402,8 +445,13 @@
   function skillsSection() {
     const ta = h('textarea', { 'aria-label': 'Skills' });
     ta.value = profile.skills.join(', ');
+    const skillErr = h('span', { class: 'field-error', role: 'alert' });
     ta.addEventListener('input', () => {
-      profile.skills = ta.value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+      const all = ta.value.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+      const wrong = globalThis.FillupSchema ? all.filter((x) => !FillupSchema.check('skill', x).ok) : [];
+      profile.skills = all.filter((x) => !wrong.includes(x));
+      skillErr.textContent = wrong.length ? `Not saved: "${wrong[0].slice(0, 30)}…" is too long. Keep each skill under 40 characters and separate them with commas.` : '';
+      if (wrong.length) { bad.add(ta); ta.setAttribute('aria-invalid', 'true'); } else { bad.delete(ta); ta.removeAttribute('aria-invalid'); }
       queueSave();
     });
 
@@ -469,7 +517,7 @@
       aiRefresh();
     });
 
-    return h('section', {}, h('h2', { text: 'Skills' }), h('p', { class: 'hint', text: 'Separate skills with commas.' }), ta,
+    return h('section', {}, h('h2', { text: 'Skills' }), h('p', { class: 'hint', text: 'Separate skills with commas.' }), ta, skillErr,
       h('div', { class: 'actions' }, ask), msg, ideas);
   }
 
@@ -540,9 +588,9 @@
         const a = h('input', { type: 'text', 'aria-label': 'Answer', placeholder: 'Your answer' });
         q.value = c.q || '';
         a.value = c.a || '';
-        q.addEventListener('input', () => { c.q = q.value.trim(); queueSave(); });
-        a.addEventListener('input', () => { c.a = a.value.trim(); queueSave(); });
-        return h('div', { class: 'row' }, h('div', { class: 'grow' }, q), h('div', { class: 'grow' }, a),
+        const qErr = validated(q, 'answer.q', c, (v) => { c.q = v; });
+        const aErr = validated(a, 'answer.a', c, (v) => { c.a = v; });
+        return h('div', { class: 'row' }, h('div', { class: 'grow' }, q, qErr), h('div', { class: 'grow' }, a, aErr),
           h('button', { class: 'icon-btn', type: 'button', icon: 'trash', title: 'Remove', 'aria-label': 'Remove', onclick: () => { profile.custom.splice(i, 1); draw(); queueSave(); } }));
       }));
     }
@@ -570,11 +618,11 @@
         const d = JSON.parse(await f.text());
         if (d.app === 'fillup') { msg.textContent = 'That is a backup file. Use "Restore backup" for it.'; return; }
         if (!confirm('This adds the details in the file to your profile, and replaces any education, experience, skills and saved answers the file contains. Continue?')) return;
-        for (const k of ['personal', 'links', 'common']) {
-          if (!d[k] || typeof d[k] !== 'object') continue;
-          for (const [a, b] of Object.entries(d[k])) if (typeof b === 'string' && b.trim()) profile[k][a] = b.trim();
-        }
-        for (const k of ['education', 'experience', 'skills', 'custom', 'extraLinks']) if (Array.isArray(d[k]) && d[k].length) profile[k] = d[k];
+        // Only details that pass Fillup's rules are imported; the rest are listed.
+        const { profile: clean, dropped } = FillupSchema.cleanProfile(d);
+        for (const k of ['personal', 'links', 'common']) Object.assign(profile[k], clean[k]);
+        for (const k of ['education', 'experience', 'skills', 'custom', 'extraLinks']) if (clean[k].length) profile[k] = clean[k];
+        if (dropped.length) profile.draft = { file: f.name, found: [], notes: dropped.map((x) => 'Left out ' + x), imported: true };
         profile.started = true;
         await saveNow();
         render();
@@ -677,11 +725,11 @@
     const n = (key) => () => String(profile[key].length);
     navDefs = [
       { id: 'resumes', label: 'Resume', el: resumeSection(), count: n('resumes') },
-      { id: 'personal', label: 'Personal', el: simpleSection('Personal details', null, profile.personal, PERSONAL), count: of(profile.personal, PERSONAL) },
+      { id: 'personal', label: 'Personal', el: simpleSection('Personal details', null, profile.personal, PERSONAL, null, 'personal'), count: of(profile.personal, PERSONAL) },
       { id: 'links', label: 'Links', el: linksSection(), count: () => `${LINKS.filter((d) => profile.links[d[0]]).length + profile.extraLinks.filter((l) => l.url).length}/${LINKS.length + profile.extraLinks.length}` },
-      { id: 'common', label: 'Common questions', el: h('section', {}, ...simpleSection('Common questions', 'All optional. Anything left blank is left empty on forms and listed as not filled.', profile.common, COMMON, lists).childNodes, suggestHost = h('div')), count: of(profile.common, COMMON) },
-      { id: 'education', label: 'Education', el: listSection('Education', 'Most recent first.', profile.education, EDUCATION, 'School'), count: n('education') },
-      { id: 'experience', label: 'Experience', el: listSection('Experience', 'Most recent first.', profile.experience, EXPERIENCE, 'Job'), count: n('experience') },
+      { id: 'common', label: 'Common questions', el: h('section', {}, ...simpleSection('Common questions', 'All optional. Anything left blank is left empty on forms and listed as not filled.', profile.common, COMMON, lists, 'common').childNodes, suggestHost = h('div')), count: of(profile.common, COMMON) },
+      { id: 'education', label: 'Education', el: listSection('Education', 'Most recent first.', profile.education, EDUCATION, 'School', 'edu'), count: n('education') },
+      { id: 'experience', label: 'Experience', el: listSection('Experience', 'Most recent first.', profile.experience, EXPERIENCE, 'Job', 'exp'), count: n('experience') },
       { id: 'skills', label: 'Skills', el: skillsSection(), count: n('skills') },
       { id: 'custom', label: 'Saved answers', el: customSection(), count: n('custom') },
       { id: 'ai', label: 'AI model', el: aiSection() },

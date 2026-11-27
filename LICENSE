@@ -22,4 +22,5 @@ SOFTWARE.
 
 Bundled third-party code keeps its own licence: lib/pdfjs (PDF.js), lib/web-llm
 (WebLLM) and lib/models (MLC LLM model libraries) are under the Apache License
-2.0; see the LICENSE file in lib/pdfjs and lib/web-llm.
+2.0; see the LICENSE file in lib/pdfjs and lib/web-llm. lib/zod.js (Zod) is under the
+MIT License; see lib/zod.LICENSE.

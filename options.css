@@ -190,3 +190,10 @@ button.chip { padding: 4px 11px; border-radius: 999px; font-size: 13.5px; font-w
 .link-btn:hover { background: none; color: var(--text); }
 .error:empty { display: none; }
 #gate form { gap: 16px; }
+
+/* Validation messages under fields. */
+.field-error { color: var(--danger); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+.field-error:empty { display: none; }
+input[aria-invalid="true"], select[aria-invalid="true"] { border-bottom-color: var(--danger); box-shadow: 0 1.5px 0 var(--danger); }
+textarea[aria-invalid="true"] { border-color: var(--danger); }
+.row .grow .field-error { display: block; margin-top: 3px; }
