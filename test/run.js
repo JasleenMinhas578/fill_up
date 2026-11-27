@@ -230,6 +230,36 @@ let dbg = null;
     'https://jobs.example.com/apply?id=7', '_blank', 'noopener noreferrer']);
   await fp.close();
 
+  // the panel works from the keyboard: it takes focus, tabs move with the arrows, focus survives a redraw, Escape closes it
+  const kp = await browser.newPage();
+  await kp.setContent('<button id="before">Apply</button>');
+  await kp.addScriptTag({ path: path.join(root, 'content/panel.js') });
+  await kp.evaluate(() => {
+    window.chrome = { runtime: { id: 'x', sendMessage: (m, cb) => cb && cb({ ok: true }) } };
+    document.getElementById('before').focus();
+    const a0 = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) { return (window.__shadow = a0.call(this, o)); };
+    const it = (fid, status, label) => ({ fid, frameId: 0, status, label, detail: 'x', cat: 'About you' });
+    window.__fillupPanel.show({ items: [it(1, 'check', 'Email'), it(2, 'check', 'Phone'), it(3, 'none', 'Salary'), it(4, 'filled', 'Name')], already: 0 });
+  });
+  const focused = () => kp.evaluate(() => { const a = window.__shadow.activeElement; return a ? a.className + (a.id ? '#' + a.id : '') : null; });
+  eq(await focused(), 'lead', 'the panel takes focus when it opens');
+  await kp.evaluate(() => window.__shadow.getElementById('tab-check').focus());
+  await kp.keyboard.press('ArrowRight');
+  eq(await focused(), 'tab#tab-none');
+  eq(await kp.evaluate(() => [...window.__shadow.querySelectorAll('[role=tab]')].map((t) => [t.getAttribute('aria-selected'), t.tabIndex, t.getAttribute('aria-controls')])),
+    [['false', -1, 'pane'], ['true', 0, 'pane'], ['false', -1, 'pane']]);
+  await kp.keyboard.press('ArrowLeft');
+  await kp.keyboard.press('Tab');
+  await kp.keyboard.press('Tab');
+  eq(await focused(), 'ok', 'Tab goes from the tabs into the list');
+  await kp.keyboard.press('Enter');
+  eq(await kp.evaluate(() => window.__shadow.activeElement.dataset.k), 'ok:0:2', 'after "Right", focus moves to the next row\'s "Right", not off the panel');
+  eq(await kp.evaluate(() => window.__shadow.getElementById('tab-check').textContent), '1to check');
+  await kp.keyboard.press('Escape');
+  eq(await kp.evaluate(() => [!!document.querySelector('div[data-fillup-panel]'), document.activeElement.id]), [false, 'before'], 'Escape closes it and focus goes back');
+  await kp.close();
+
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
   const mockChrome = () => {

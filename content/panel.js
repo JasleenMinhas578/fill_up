@@ -41,6 +41,7 @@
 
     .body { display: flex; flex-direction: column; min-height: 0; }
     .lead { padding: 14px 16px 4px; font-size: 15px; font-weight: 650; }
+    .lead:focus { outline: 0; }
     .meter { display: flex; height: 8px; margin: 8px 16px 0; border-radius: 4px; overflow: hidden; background: var(--soft); }
     .meter i { display: block; height: 100%; }
     .next { padding: 8px 16px 12px; color: var(--muted); }
@@ -149,6 +150,8 @@
   let side = 'right';   // which side of the page the panel sits on
 
   function show(r, keep) {
+    // Where focus was on the page, to go back to when the panel is closed.
+    const before = keep ? keep.before : document.activeElement;
     close();
     // Remove panels left by an earlier run, including one from before the
     // extension was reloaded (its own script can no longer reach it).
@@ -174,15 +177,17 @@
     let frame = null;
     try { frame = r.frame ? new URL(r.frame) : null; } catch (e) { frame = null; }
     if (frame && !/^https?:$/.test(frame.protocol)) frame = null;
+    const TABS = ['check', 'none', 'filled'];
+    const id = (it) => `:${it.frameId}:${it.fid}`;
     let current = keep && keep.current && groups[keep.current] ? keep.current : groups.check.length ? 'check' : groups.none.length ? 'none' : 'filled';
 
     const box = el('div', { class: 'box ' + (r.theme === 'dark' || r.theme === 'light' ? r.theme : 'system') });
     const mini = el('span', { class: 'mini' });
-    const lead = el('div', { class: 'lead' });
+    const lead = el('div', { class: 'lead', tabindex: '-1', 'data-k': 'lead' });
     const meter = el('div', { class: 'meter', role: 'img' });
     const next = el('div', { class: 'next' });
-    const tabs = el('div', { class: 'tabs', role: 'tablist' });
-    const pane = el('div', { class: 'pane', role: 'tabpanel' });
+    const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Fields' });
+    const pane = el('div', { class: 'pane', role: 'tabpanel', id: 'pane' });
     const REST = 'Nothing was submitted. Give it a quick look, then send it off yourself. Good luck!';
     const note = el('div', { class: 'note', role: 'status', text: REST });
     let noteText = REST;
@@ -214,7 +219,8 @@
       }
       const keep = el('input', { type: 'checkbox', checked: true });
       const err = el('div', { class: 'err', role: 'alert' });
-      const fill = el('button', { class: 'fill', type: 'button', text: 'Fill' });
+      input.dataset.k = 'in' + id(it);
+      const fill = el('button', { class: 'fill', type: 'button', text: 'Fill', 'data-k': 'fill' + id(it) });
       const go = async () => {
         err.textContent = '';
         if (!input.value.trim()) { err.textContent = 'Type an answer first.'; input.focus(); return; }
@@ -231,7 +237,7 @@
           : !res.remembered ? 'Filled!' : res.remembered === 'answer' ? 'Filled, and I will remember this answer next time.'
           : `Filled, and saved to your profile as your ${res.remembered}.`);
         if (!groups.none.length) current = groups.check.length ? 'check' : 'filled';
-        draw();
+        redraw();
       };
       fill.addEventListener('click', go);
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && input.tagName !== 'TEXTAREA') { e.preventDefault(); go(); } });
@@ -255,17 +261,17 @@
     }
 
     function row(it, kind) {
-      const go = el('button', { class: 'go' + (kind === 'none' ? ' why' : ''), title: 'Show this field on the page', onclick: () => jump(it) });
+      const go = el('button', { class: 'go' + (kind === 'none' ? ' why' : ''), title: 'Show this field on the page', 'data-k': 'go' + id(it), onclick: () => jump(it) });
       go.append(it.label, el('span', { text: it.detail }));
       const out = el('div', { class: 'row' }, go);
       if (kind === 'check') {
-        const okBtn = el('button', { class: 'ok', title: 'Yes, this one is right', 'aria-label': `Mark "${it.label}" as right`, onclick: () => {
+        const okBtn = el('button', { class: 'ok', title: 'Yes, this one is right', 'aria-label': `Mark "${it.label}" as right`, 'data-k': 'ok' + id(it), onclick: () => {
           groups.check.splice(groups.check.indexOf(it), 1);
           it.status = 'filled';
           groups.filled.push(it);
           send('confirm', { frameId: it.frameId, fid: it.fid });
           if (!groups.check.length) { current = groups.none.length ? 'none' : 'filled'; say('All checked. Nicely done!'); }
-          draw();
+          redraw();
         } });
         okBtn.append(icon('check', 13), 'Right');
         out.append(okBtn);
@@ -331,16 +337,48 @@
           el('a', { href: frame.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open the form directly' }), ', then click Fillup again.');
       }
       mini.textContent = `${f + c} filled · ${c} to check · ${n} empty`;
-      tabs.replaceChildren(...['check', 'none', 'filled'].map((k) => {
+      tabs.replaceChildren(...TABS.map((k) => {
         const sw = el('span', { class: 'sw' });
         sw.style.background = META[k].color;
-        const t = el('button', { class: 'tab', role: 'tab', 'aria-selected': String(k === current), onclick: () => { current = k; draw(); } },
+        const t = el('button', { class: 'tab', role: 'tab', id: 'tab-' + k, 'data-k': 'tab-' + k, 'aria-controls': 'pane', 'aria-selected': String(k === current),
+          tabindex: k === current ? '0' : '-1', onclick: () => { current = k; redraw(); } },
           el('b', { text: String(groups[k].length) }));
         t.append(sw, META[k].label);
         return t;
       }));
+      pane.setAttribute('aria-labelledby', 'tab-' + current);
       drawPane();
     }
+
+    // Redraws, then puts focus back on the same control, or the one now in its place.
+    const focusables = () => [...box.querySelectorAll('button, input, select, textarea, a[href]')].filter((e) => !e.disabled && e.getClientRects().length);
+    function redraw() {
+      const a = sh.activeElement;
+      const key = a && a.dataset.k;
+      const at = focusables().indexOf(a);
+      draw();
+      if (!a || a.isConnected) return;
+      const now = focusables();
+      const to = now.find((e) => key && e.dataset.k === key) || now[Math.min(at, now.length - 1)];
+      if (to) to.focus();
+    }
+
+    // Arrow keys move between the tabs; Escape closes the panel.
+    tabs.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      const i = TABS.indexOf(current);
+      const k = e.key === 'Home' ? TABS[0] : e.key === 'End' ? TABS[2] : step ? TABS[(i + step + 3) % 3] : null;
+      if (!k) return;
+      e.preventDefault();
+      current = k;
+      draw();
+      sh.getElementById('tab-' + k).focus();
+    });
+    function dismiss() {
+      close();
+      if (before && before.isConnected && before.focus) before.focus();
+    }
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } });
 
     const out = el('textarea', { class: 'out', readonly: true, 'aria-label': 'Problem report' });
     out.hidden = true;
@@ -380,7 +418,7 @@
     }
 
     box.append(
-      el('header', {}, el('b', { text: 'Fillup' }), mini, moveBtn, minBtn, el('button', { class: 'x', title: 'Close', 'aria-label': 'Close the panel', text: '×', onclick: close })),
+      el('header', {}, el('b', { text: 'Fillup' }), mini, moveBtn, minBtn, el('button', { class: 'x', title: 'Close', 'aria-label': 'Close the panel', text: '×', onclick: dismiss })),
       el('div', { class: 'body' }, lead, meter, next, tabs, pane,
         el('footer', {}, undoBtn, editBtn, reportBtn),
         out, note));
@@ -388,8 +426,12 @@
     draw();
     if (keep && keep.min) setMin(true);
     if (keep && keep.say) say(keep.say);
-    live = { say, keep: () => ({ current, min: box.classList.contains('min') }) };
+    live = { say, keep: () => ({ current, min: box.classList.contains('min'), before, focus: sh.activeElement && sh.activeElement.dataset.k }) };
     document.documentElement.append(host);
+    // A new report takes focus; a redraw of the same one keeps it where it was, if it was in the panel.
+    const again = keep && keep.focus && focusables().find((e) => e.dataset.k === keep.focus);
+    if (!keep) lead.focus();
+    else if (again) again.focus();
   }
 
   // Redraws with a newer report, keeping the open tab and size.
