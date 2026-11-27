@@ -15,7 +15,7 @@
   <a href="https://github.com/JasleenMinhas578/fill_up/forks"><img alt="GitHub forks" src="https://img.shields.io/github/forks/JasleenMinhas578/fill_up?style=flat&color=1f37a6"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/issues"><img alt="Open issues" src="https://img.shields.io/github/issues/JasleenMinhas578/fill_up?style=flat&color=1f37a6"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Version 0.5.0" src="https://img.shields.io/badge/version-0.5.0-1f37a6">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f37a6">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-1f37a6"></a>
   <img alt="Your data sent: 0 bytes" src="https://img.shields.io/badge/your%20data%20sent-0%20bytes-ffe66d?labelColor=1f37a6">
 </p>
@@ -183,7 +183,7 @@ They need Node, Chrome and Playwright. Install Playwright globally (`npm install
 ### Releasing
 
 1. Update `version` in `manifest.json`.
-2. Commit, then push a matching tag, for example `git tag v0.5.0 && git push origin v0.5.0`.
+2. Commit, then push a matching tag, for example `git tag v1.0.1 && git push origin v1.0.1`.
 3. GitHub Actions builds `fillup-<version>.zip` and publishes it on the Releases page.
 
 To publish on the Chrome Web Store, follow [`docs/STORE_LISTING.md`](docs/STORE_LISTING.md): it has the listing text, permission justifications, images and steps.
