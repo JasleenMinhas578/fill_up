@@ -114,19 +114,67 @@
   }
 
   // Only fields a person can actually see are filled. Pages sometimes hide
-  // trap fields (pushed off screen, transparent, one pixel wide) to collect
-  // details the visible form never asked for; those are left alone.
+  // trap fields (pushed off screen, transparent, one pixel wide, clipped away
+  // or covered by another element) to collect details the visible form never
+  // asked for; those are left alone.
   function visible(el) {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
     const pageW = Math.max(document.documentElement.scrollWidth, innerWidth);
     const pageH = Math.max(document.documentElement.scrollHeight, innerHeight);
     if (r.right + scrollX <= 0 || r.bottom + scrollY <= 0 || r.left + scrollX >= pageW || r.top + scrollY >= pageH) return false;
-    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement || n.getRootNode().host) {
       const cs = getComputedStyle(n);
       if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) === 0) return false;
+      if (clippedAway(n, cs)) return false;
+      // Overflow set on html or body applies to the window, not to the body's box.
+      if (n === el || n === document.documentElement || n === document.body) continue;
+      const box = n.getBoundingClientRect();
+      // A box that clips its content and is itself near zero hides everything in it
+      // (scrolling boxes included). A box that hides overflow also hides the part
+      // of the field outside it.
+      if (cs.overflowX !== 'visible' && box.width < 4) return false;
+      if (cs.overflowY !== 'visible' && box.height < 4) return false;
+      if (/hidden|clip/.test(cs.overflowX)) { left = Math.max(left, box.left); right = Math.min(right, box.right); }
+      if (/hidden|clip/.test(cs.overflowY)) { top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
+      if (right - left < 4 || bottom - top < 4) return false;
     }
-    return true;
+    return !covered(el, r);
+  }
+
+  // The screen-reader-only pattern: clip or clip-path cuts the element down to nothing.
+  function clippedAway(n, cs) {
+    const rect = /^rect\(([^)]*)\)/.exec(cs.clip);
+    if (rect && /absolute|fixed/.test(cs.position)) {
+      const [t, rt, b, l] = rect[1].split(/[\s,]+/).map(parseFloat);
+      if (rt - l < 4 || b - t < 4) return true;
+    }
+    const cp = cs.clipPath;
+    if (/^(circle|ellipse)\(\s*0(px|%)?[\s)]/.test(cp)) return true;
+    const inset = /^inset\(([^)]*?)(\s+round\b[^)]*)?\)/.exec(cp);
+    if (inset) {
+      const box = n.getBoundingClientRect();
+      const v = inset[1].trim().split(/\s+/);
+      const [t, rt, b, l] = [v[0], v[1] || v[0], v[2] || v[0], v[3] || v[1] || v[0]]
+        .map((x, i) => (x.endsWith('%') ? parseFloat(x) / 100 * (i % 2 ? box.width : box.height) : parseFloat(x) || 0));
+      if (box.width - l - rt < 4 || box.height - t - b < 4) return true;
+    }
+    return false;
+  }
+
+  // Is another element sitting on top of the field? Only checked when its centre
+  // is on screen: elementFromPoint sees nothing off screen, and most fields on a
+  // long form are below the fold.
+  function covered(el, r) {
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+    const root = el.getRootNode();
+    const hit = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+    if (!hit || hit === el || el.contains(hit)) return false;
+    if (hit.closest('div[data-fillup-panel]')) return false;
+    const label = hit.closest('label');
+    return !(label && (label.contains(el) || [...(el.labels || [])].includes(label)));
   }
 
   function collect(root, out) {
