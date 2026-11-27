@@ -33,7 +33,7 @@
     // Questions come first, so "right to work in this country" is not read as the country field.
     { key: 'sponsorship', re: /sponsor/, long: true },
     { key: 'workAuth', re: WORKAUTH, long: true },
-    { key: 'dateOfBirth', re: /date of birth|birth ?date|year of birth|birth ?year|\bdob\b|birthday|\bborn\b/, long: true },
+    { key: 'dateOfBirth', re: /date of birth|birth ?date|year of birth|birth ?year|\bdob\b|birthday|\bborn\b/, not: /where|place|country|city/, long: true },
     { key: 'citizenship', re: /citizenship|nationality|country of citizen|citizen of which/, long: true },
     { key: 'pronouns', re: /pronoun/, long: true },
     { key: 'gender', re: /gender|\bsex\b/, not: /transgender|orientation/, long: true },
