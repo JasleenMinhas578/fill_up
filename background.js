@@ -115,6 +115,8 @@ let opening = null;
 // The hidden AI page needs the "offscreen" permission, asked for only when the
 // person downloads the model on the profile page.
 const aiAllowed = () => chrome.permissions.contains({ permissions: ['offscreen'] });
+// A fill only asks the model once it has been downloaded, so it never opens the AI page for nothing.
+const aiReady = async () => (await aiAllowed()) && !!(await chrome.storage.local.get('fillupAiDownloaded')).fillupAiDownloaded;
 
 async function openAI() {
   if (!(await aiAllowed())) throw new Error('Download the AI model first: open your profile page, then the AI model section.');
@@ -153,7 +155,7 @@ const panelSay = (where, text) => pageCall(where, 0, 'panel.say', [text]).catch(
 // put in "to check". Skipped quietly unless the model is already downloaded.
 async function aiPass(where, report, profile) {
   const unknown = report.items.filter((i) => i.status === 'none' && i.detail === 'Fillup does not know this question yet').slice(0, 20);
-  if (!unknown.length || !(await aiAllowed())) return;
+  if (!unknown.length || !(await aiReady())) return;
   const choices = FillupRules.aiChoices(profile);
   if (!choices.length) return;
   const st = await askAI('status');
@@ -223,7 +225,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
         return out;
       }
       case 'draft': {
-        if (!(await aiAllowed())) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };
+        if (!(await aiReady())) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };
         const st = await askAI('status');
         if (!st.supported) return { ok: false, why: st.reason };
         if (!st.downloaded) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };

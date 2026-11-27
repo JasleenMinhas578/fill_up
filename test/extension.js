@@ -104,6 +104,16 @@ async function fresh(file) {
   assert.ok((await pr.inputValue('#fn')).length > 0, 'the practice form was filled');
   await pr.waitForTimeout(1000);
   assert.strictEqual(await offscreenPages(), 0, 'no AI page without the permission');
+  // with the permission but no model downloaded yet, a fill still never opens the AI page
+  await pr.evaluate(() => document.body.append(Object.assign(document.createElement('button'), {
+    id: 'grant', textContent: 'grant', onclick: () => chrome.permissions.request({ permissions: ['offscreen'] }) })));
+  await pr.click('#grant');
+  await pr.waitForFunction(() => chrome.permissions.contains({ permissions: ['offscreen'] }));
+  assert.strictEqual(await sw.evaluate(async () => (await chrome.storage.local.get('fillupAiDownloaded')).fillupAiDownloaded), undefined);
+  await pr.click('#practice-fill');
+  await pr.waitForTimeout(1000);
+  assert.strictEqual(await offscreenPages(), 0, 'no AI page before the model is downloaded');
+  await sw.evaluate(() => chrome.permissions.remove({ permissions: ['offscreen'] }));
   await t.ctx.close();
 
   t = await fresh('sample-resume.docx');
