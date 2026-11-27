@@ -236,14 +236,17 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
         const profile = await Vault.getProfile();
         let saved = 0;
         for (const t of typed) {
-          const q = FillupRules.norm(t.q);
+          // The page controls these, so they pass the same checks as the profile page.
+          const rq = FillupSchema.check('answer.q', t.q), ra = FillupSchema.check('answer.a', t.a);
+          if (!rq.ok || !ra.ok || !rq.value || !ra.value) continue;
+          const q = FillupRules.norm(rq.value);
           if (!q) continue;
           const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
           if (old) {
-            if (old.a === t.a) continue;
-            old.a = t.a;
+            if (old.a === ra.value) continue;
+            old.a = ra.value;
           } else {
-            profile.custom.push({ q: t.q, a: t.a });
+            profile.custom.push({ q: rq.value, a: ra.value });
           }
           saved++;
         }

@@ -65,6 +65,18 @@ async function fresh(file) {
   await t.page.waitForTimeout(500);
   assert.ok(/downloaded|could not|WebGPU|graphics/i.test(await t.page.textContent('#s-ai p[role=status]')), 'AI status shown');
   assert.deepStrictEqual([t.errors, t.outside], [[], []], 'no page errors and no outside requests');
+
+  // "Remember my answers" saves only question and answer pairs that pass the profile's checks.
+  const pr = await t.ctx.newPage();
+  await pr.goto(t.page.url().replace('options.html', 'practice/index.html'));
+  await pr.waitForSelector('#practice-fill:not([hidden])');
+  const learned = await pr.evaluate(async () => {
+    window.__fillup = { collectTyped: () => [
+      { q: 'Favourite tool', a: 'Vim' }, { q: 'Q'.repeat(301), a: 'too long a question' }, { q: 'Essay', a: 'x'.repeat(2001) }] };
+    return new Promise((res) => chrome.runtime.sendMessage({ type: 'fillup', action: 'learn' }, res));
+  });
+  assert.deepStrictEqual(learned, { ok: true, saved: 1 });
+  assert.deepStrictEqual((await t.page.evaluate(() => Vault.getProfile())).custom, [{ q: 'Favourite tool', a: 'Vim' }]);
   await t.ctx.close();
 
   t = await fresh('sample-resume.docx');
