@@ -15,7 +15,7 @@ async function fresh(file, key) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fillup-'));
   const ctx = await chromium.launchPersistentContext(dir, {
     ...browser(), headless: false,
-    args: ['--headless=new', '--no-sandbox', `--disable-extensions-except=${root}`, `--load-extension=${root}`],
+    args: ['--headless=new', '--no-sandbox', '--enable-unsafe-extension-debugging', `--disable-extensions-except=${root}`, `--load-extension=${root}`],
   });
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 10000 });
   const page = await ctx.newPage();
@@ -124,6 +124,26 @@ async function fresh(file, key) {
   assert.deepStrictEqual([st.ok, st.downloaded], [true, false]);
   await sw.evaluate(() => chrome.offscreen.closeDocument());
   await sw.evaluate(() => chrome.permissions.remove({ permissions: ['offscreen'] }));
+
+  // On a real site, started as a toolbar click is (which grants activeTab). The pages are served by the test.
+  const pages = {
+    '/shadow': `<div id="host"></div><script>
+      window.__closed = host.attachShadow({ mode: 'closed' });
+      window.__closed.innerHTML = '<label>Email <input id="e"></label>';</script>`,
+  };
+  await t.ctx.route('https://jobs.test/**', (r) => r.fulfill({ contentType: 'text/html', body: pages[new URL(r.request().url()).pathname] }));
+  const cdp = await t.ctx.browser().newBrowserCDPSession();
+  const fillSite = async (url) => {
+    const sp = await t.ctx.newPage();
+    await sp.goto(url);
+    const { targetInfos } = await cdp.send('Target.getTargets', { filter: [{ type: 'tab' }] });
+    await cdp.send('Extensions.triggerAction', { id: sw.url().split('/')[2], targetId: targetInfos.find((x) => x.url === url).targetId });
+    await sp.waitForSelector('div[data-fillup-panel]');
+    return sp;
+  };
+  // a field inside a closed shadow root is reached through chrome.dom
+  const sp = await fillSite('https://jobs.test/shadow');
+  assert.strictEqual(await sp.evaluate(() => window.__closed.getElementById('e').value), 'asha.rao@example.com');
   await t.ctx.close();
 
   t = await fresh('sample-resume.docx', 'Space');

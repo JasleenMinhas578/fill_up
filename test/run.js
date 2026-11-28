@@ -219,6 +219,12 @@ let dbg = null;
       l.addEventListener('click', (e) => { c.value = e.target.textContent; l.hidden = true; });</script>`);
   const cyRep = await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq([await val('cy'), cyRep.items[0].detail], ["St. John's, NL", "St. John's, NL"]);
+  // fields inside an open shadow root are filled; a page without chrome.dom cannot reach closed ones
+  await page.setContent(`<div id="sho"></div><div id="shc"></div>
+    <script>sho.attachShadow({ mode: 'open' }).innerHTML = '<label>Email <input id="se"></label>';
+      window.__closed = shc.attachShadow({ mode: 'closed' }); window.__closed.innerHTML = '<label>Email <input id="ce"></label>';</script>`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await page.evaluate(() => [sho.shadowRoot.getElementById('se').value, window.__closed.getElementById('ce').value]), ['asha@example.com', '']);
   // a long form of unlabelled radio groups still fills quickly (this took about 7 s before)
   await page.setContent('<form>' + Array.from({ length: 1000 }, (_, i) => `<div><div><label><input type="radio" name="q${i}" value="Yes">Yes</label><label><input type="radio" name="q${i}" value="No">No</label></div></div>`).join('') + '</form>');
   const t0 = Date.now();

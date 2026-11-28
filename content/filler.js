@@ -180,9 +180,16 @@
     return !(label && (label.contains(el) || [...(el.labels || [])].includes(label)));
   }
 
+  // A content script can open closed shadow roots too; a plain page only sees open ones.
+  // Fillup's own panel is skipped, and chrome.dom throws on non-HTML elements such as SVG.
+  function shadowOf(el) {
+    if (!(el instanceof HTMLElement) || el.hasAttribute('data-fillup-panel')) return null;
+    return globalThis.chrome && chrome.dom && chrome.dom.openOrClosedShadowRoot ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot;
+  }
+
   function collect(root, out) {
     for (const el of root.querySelectorAll(NATIVE + ',' + TRIGGER)) out.push(el);
-    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) collect(el.shadowRoot, out);
+    for (const el of root.querySelectorAll('*')) { const sr = shadowOf(el); if (sr) collect(sr, out); }
     return out;
   }
 
@@ -240,7 +247,7 @@
   function deepAll(sel, root, out) {
     root = root || document; out = out || [];
     for (const n of root.querySelectorAll(sel)) out.push(n);
-    for (const n of root.querySelectorAll('*')) if (n.shadowRoot) deepAll(sel, n.shadowRoot, out);
+    for (const n of root.querySelectorAll('*')) { const sr = shadowOf(n); if (sr) deepAll(sel, sr, out); }
     return out;
   }
 
