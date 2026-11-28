@@ -122,6 +122,8 @@ async function fresh(file, key) {
   await pr.waitForSelector('div[data-fillup-panel]');
   assert.ok((await pr.inputValue('#fn')).length > 0, 'the practice form was filled');
   assert.strictEqual(await offscreenPages(), 0, 'no AI page without the permission');
+  assert.deepStrictEqual(await pr.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'fillup', action: 'draft', question: 'Why us?' }, res))),
+    { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' }, 'drafting says the model is needed');
   // with the permission but no model downloaded yet, a fill still never opens the AI page
   await pr.evaluate(() => document.body.append(Object.assign(document.createElement('button'), {
     id: 'grant', textContent: 'grant', onclick: () => chrome.permissions.request({ permissions: ['offscreen'] }) })));

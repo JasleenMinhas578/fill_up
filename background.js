@@ -114,12 +114,13 @@ async function fill(where) {
 let opening = null;
 // The hidden AI page needs the "offscreen" permission, asked for only when the
 // person downloads the model on the profile page.
+const NO_MODEL = 'Download the AI model first: open your profile page, then the AI model section.';
 const aiAllowed = () => chrome.permissions.contains({ permissions: ['offscreen'] });
 // A fill only asks the model once it has been downloaded, so it never opens the AI page for nothing.
 const aiReady = async () => (await aiAllowed()) && !!(await chrome.storage.local.get('fillupAiDownloaded')).fillupAiDownloaded;
 
 async function openAI() {
-  if (!(await aiAllowed())) throw new Error('Download the AI model first: open your profile page, then the AI model section.');
+  if (!(await aiAllowed())) throw new Error(NO_MODEL);
   const pages = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (pages.length) return;
   if (!opening) {
@@ -215,10 +216,10 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
         return out;
       }
       case 'draft': {
-        if (!(await aiReady())) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };
+        if (!(await aiReady())) return { ok: false, why: NO_MODEL };
         const st = await askAI('status');
         if (!st.supported) return { ok: false, why: st.reason };
-        if (!st.downloaded) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };
+        if (!st.downloaded) return { ok: false, why: NO_MODEL };
         const r = await askAI('draft', { question: String(msg.question || ''), context: FillupRules.profileText(await Vault.getProfile()) });
         return r.text ? { ok: true, text: r.text } : { ok: false, why: 'The AI returned an empty draft. Try again.' };
       }

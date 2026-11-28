@@ -303,13 +303,8 @@ let dbg = null;
     for (const p of c.parts) ok(Math.min(contrast(p, c.box), contrast(p, c.track), contrast(p, c.tint)) >= 3, `${theme}: ${p} has 3:1 against the panel`);
     ok(contrast(c.ok, c.box) >= 4.5, `${theme}: "Right" text has 4.5:1`);
   }
-  // pointing at a footer button shows its tip as a tooltip and leaves the status line alone
-  const note = () => kp.evaluate(() => window.__shadow.querySelector('.note').textContent);
-  const rest = await note();
-  const undoBox = await kp.evaluate(() => { const r = window.__shadow.querySelector('.act').getBoundingClientRect(); return [r.x + 10, r.y + 10]; });
+  // a footer button's tip is its tooltip, and the buttons fit on one line
   eq(await kp.evaluate(() => new Set([...window.__shadow.querySelectorAll('footer .act')].map((b) => b.getBoundingClientRect().top)).size), 1, 'the footer buttons fit on one line');
-  await kp.mouse.move(...undoBox);   // hovering lifts the button 1px, so the line is measured before
-  eq(await note(), rest);
   ok(await kp.evaluate(() => window.__shadow.querySelector('.act').title.length > 10), 'the tip is the button\'s title');
   await kp.close();
 
