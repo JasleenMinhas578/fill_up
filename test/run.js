@@ -334,6 +334,12 @@ let dbg = null;
   }
   // a footer button's tip is its tooltip, and the buttons fit on one line
   eq(await kp.evaluate(() => new Set([...window.__shadow.querySelectorAll('footer .act')].map((b) => b.getBoundingClientRect().top)).size), 1, 'the footer buttons fit on one line');
+  // even with a much wider font (Linux and Windows fall back to wider ones), nothing wraps or spills out
+  eq(await kp.evaluate(() => {
+    const f = window.__shadow.querySelector('footer'); f.style.fontFamily = 'monospace'; f.style.letterSpacing = '1px';
+    const r = [new Set([...f.querySelectorAll('.act')].map((b) => b.getBoundingClientRect().top)).size, f.scrollWidth <= f.clientWidth];
+    f.style.fontFamily = f.style.letterSpacing = ''; return r;
+  }), [1, true], 'the footer holds with a wide font');
   ok(await kp.evaluate(() => window.__shadow.querySelector('.act').title.length > 10), 'the tip is the button\'s title');
   await kp.close();
 

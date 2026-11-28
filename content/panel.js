@@ -91,12 +91,14 @@
     .save { margin: 6px 16px 12px; padding: 10px 12px; background: var(--save); border-radius: 6px; font-size: 12.5px; }
     .save button { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 5px 11px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 600; }
 
-    footer { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 2px; border-top: 1px solid var(--rule); }
+    footer { display: flex; gap: 6px; padding: 10px 16px 2px; border-top: 1px solid var(--rule); }
     .act { display: inline-flex; align-items: center; gap: 4px; padding: 6px 7px; border: 1.5px solid var(--rule); border-radius: 6px;
-      background: var(--bg); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .12s, border-color .12s, transform .12s; }
+      min-width: 0; flex: 0 1 auto; background: var(--bg); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .12s, border-color .12s, transform .12s; }
     .act:hover, .act:focus-visible { background: var(--ink-soft); border-color: var(--ink); transform: translateY(-1px); }
     .act:disabled { color: var(--muted); border-color: var(--soft); background: var(--bg); cursor: default; transform: none; opacity: .7; }
-    .act svg, .save svg, .ok svg { display: block; }
+    .act svg, .save svg, .ok svg { display: block; flex: none; }
+    /* With a wide fallback font the labels shorten instead of wrapping; the tooltip holds the full text. */
+    .act span { overflow: hidden; text-overflow: ellipsis; }
     @media (prefers-reduced-motion: reduce) { .act { transition: none; } .act:hover { transform: none; } }
     .note { min-height: 36px; padding: 8px 16px 12px; color: var(--muted); font-size: 12.5px; }
     .out { display: block; width: calc(100% - 32px); height: 100px; margin: 0 16px 8px; color: var(--text); background: var(--bg); border: 1px solid var(--rule);
@@ -200,7 +202,9 @@
     // An icon button whose tip is its tooltip and accessible description; the status line is kept for results.
     function act(name, label, tip, onclick) {
       const b = el('button', { class: 'act', title: tip, onclick });
-      b.append(icon(name, 14), label);
+      const text = document.createElement('span');
+      text.textContent = label;
+      b.append(icon(name, 14), text);
       return b;
     }
 
