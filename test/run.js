@@ -529,6 +529,21 @@ let dbg = null;
     return (await Vault.status()).unlocked && (await Vault.getProfile()).personal.firstName;
   }, await op.evaluate(async () => ({ records: (await Vault.exportBackup()).records, fillupKey: (await chrome.storage.session.get('fillupKey')).fillupKey })));
   eq(upgraded, 'Asha');
+
+  // "Delete everything" from the unlock screen (a forgotten passphrase) starts setup again
+  await op.evaluate(() => Vault.lock()); await op.reload(); await op.waitForSelector('#gate:not([hidden])');
+  ok(!(await op.locator('#gate-forgot').isHidden()), 'forgot-passphrase link on the unlock screen');
+  op.once('dialog', (d) => d.dismiss()); await op.click('#gate-erase');
+  eq((await op.evaluate(() => Vault.status())).exists, true, 'cancelling keeps everything');
+  op.once('dialog', (d) => d.accept()); await op.click('#gate-erase');
+  await op.waitForFunction(() => document.getElementById('gate-title').textContent === 'Welcome to Fillup');
+  eq(await op.evaluate(async () => [(await Vault.status()).exists, !!(await chrome.storage.local.get('fillupStay')).fillupStay]), [false, false], 'vault erased');
+  ok(await op.locator('#gate-forgot').isHidden(), 'no erase link while creating');
+  await op.fill('#pass1', 'correct horse'); await op.fill('#pass2', 'correct horse'); await op.click('#gate-go');
+  await op.waitForSelector('#start:not([hidden])');
+  ok(!(await op.locator('#start-manual').isHidden()), 'setup can skip the resume');
+  await op.click('#start-manual'); await op.waitForSelector('#app:not([hidden])');
+  eq(await first.inputValue(), '', 'the new profile starts empty');
   await oldCtx.close();
 
   eq(requests, [], 'no network requests');

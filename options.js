@@ -125,12 +125,23 @@
     $('pass2-wrap').hidden = !create;
     $('pass2').required = create;
     $('gate-restore').hidden = !create;
+    $('gate-forgot').hidden = create;
     $('gate-go').textContent = create ? 'Continue' : 'Unlock';
     $('pass-hint').textContent = '';
     $('pass-hint').hidden = !create;
     Vault.stayUnlocked().then((on) => { $('stay').checked = on; });
     $('pass1').focus();
   }
+
+  // Starting over: the details can't be recovered without the passphrase, so this
+  // is also the way out when it is forgotten.
+  async function eraseAll() {
+    if (!confirm('Delete your profile, resumes and saved answers from this browser and start again? This cannot be undone. A backup file you exported can still be restored.')) return;
+    clearTimeout(saveTimer);
+    await Vault.erase();
+    location.reload();
+  }
+  $('gate-erase').addEventListener('click', eraseAll);
 
   $('gate-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -712,7 +723,8 @@
       h('div', { class: 'grid' }, h('label', {}, 'Lock automatically after', autoLock)),
       h('div', { class: 'grid' }, h('label', {}, 'Current passphrase', oldP), h('label', {}, 'New passphrase', newP)),
       h('div', { class: 'actions' }, h('label', { class: 'radio' }, showP, 'Show passphrases')),
-      h('div', { class: 'actions' }, change), msg);
+      h('div', { class: 'actions' }, change), msg,
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'danger', text: 'Delete everything and start again', onclick: eraseAll })));
   }
 
   // ---------- app ----------
