@@ -126,6 +126,7 @@
     $('pass2').required = create;
     $('gate-restore').hidden = !create;
     $('gate-forgot').hidden = create;
+    $('rail-erase').hidden = true;
     $('gate-go').textContent = create ? 'Continue' : 'Unlock';
     $('pass-hint').textContent = '';
     $('pass-hint').hidden = !create;
@@ -142,6 +143,7 @@
     location.reload();
   }
   $('gate-erase').addEventListener('click', eraseAll);
+  $('erase').addEventListener('click', eraseAll);
 
   $('gate-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -724,8 +726,7 @@
       h('div', { class: 'grid' }, h('label', {}, 'Lock automatically after', autoLock)),
       h('div', { class: 'grid' }, h('label', {}, 'Current passphrase', oldP), h('label', {}, 'New passphrase', newP)),
       h('div', { class: 'actions' }, h('label', { class: 'radio' }, showP, 'Show passphrases')),
-      h('div', { class: 'actions' }, change), msg,
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'danger', text: 'Delete everything and start again', onclick: eraseAll })));
+      h('div', { class: 'actions' }, change), msg);
   }
 
   // ---------- app ----------
@@ -795,6 +796,7 @@
     knownAnswers = new Set(profile.custom.map((c) => c.q));
     const empty = !profile.started && !Object.values(profile.personal).some(Boolean) && !profile.education.length && !profile.experience.length;
     if (empty) { startScreen(); return; }
+    $('rail-erase').hidden = false;
     steps(null);
     $('gate').hidden = true;
     $('start').hidden = true;
