@@ -81,16 +81,19 @@
     let box = first.parentElement;
     while (box && !radios.every((r) => box.contains(r))) box = box.parentElement;
     for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
-      let found = '';
-      for (const c of box.querySelectorAll('legend,label,[class*="label" i],[class*="question" i],h1,h2,h3,h4,h5,h6,p,span,div')) {
+      // As in labelFor: beyond the first box, one holding other fields is too wide.
+      if (i > 0 && [...box.querySelectorAll('input:not([type="hidden"]),select,textarea')].some((n) => !radios.includes(n) && !(first.name && n.type === 'radio' && n.name === first.name))) break;
+      // The nearest text before the first option wins, so search backwards and stop at the first.
+      const cands = box.querySelectorAll('legend,label,[class*="label" i],[class*="question" i],h1,h2,h3,h4,h5,h6,p,span,div');
+      for (let j = cands.length - 1; j >= 0; j--) {
+        const c = cands[j];
         if (!(c.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
         if (radios.some((r) => c.contains(r))) continue;
         if (c.tagName === 'LABEL' && c.htmlFor && radios.some((r) => r.id === c.htmlFor)) continue;
         if (c.querySelector('input,select,textarea')) continue;
         const t = clean(c.textContent);
-        if (t.length >= 3 && t.length <= 300) found = t;
+        if (t.length >= 3 && t.length <= 300) return t;
       }
-      if (found) return found;
     }
     return '';
   }

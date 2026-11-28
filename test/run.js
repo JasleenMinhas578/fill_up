@@ -219,6 +219,11 @@ let dbg = null;
       l.addEventListener('click', (e) => { c.value = e.target.textContent; l.hidden = true; });</script>`);
   const cyRep = await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq([await val('cy'), cyRep.items[0].detail], ["St. John's, NL", "St. John's, NL"]);
+  // a long form of unlabelled radio groups still fills quickly (this took about 7 s before)
+  await page.setContent('<form>' + Array.from({ length: 1000 }, (_, i) => `<div><div><label><input type="radio" name="q${i}" value="Yes">Yes</label><label><input type="radio" name="q${i}" value="No">No</label></div></div>`).join('') + '</form>');
+  const t0 = Date.now();
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  ok(Date.now() - t0 < 3000, `1000 radio groups took ${Date.now() - t0} ms`);
 
   // a form in a frame from another site: the panel links to it
   const fp = await browser.newPage();
