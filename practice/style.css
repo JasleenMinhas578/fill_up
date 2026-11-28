@@ -65,6 +65,7 @@ h3 { margin: 24px 0 4px; font-size: 15.5px; }
 .lede { margin: -8px 0 14px; color: var(--muted); font-size: 14px; }
 
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+.grid.more { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--field-line); }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field.wide { grid-column: 1 / -1; }
 .field > label, .flabel { font-size: 13.5px; font-weight: 600; }

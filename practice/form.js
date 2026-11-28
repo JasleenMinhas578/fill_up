@@ -42,6 +42,22 @@
     document.getElementById('ph-error').hidden = !bad;
   });
 
+  // "Add another" copies the section's first entry, empty, like real forms do.
+  for (const id of ['addjob', 'addschool']) {
+    const btn = document.getElementById(id);
+    let n = 1;
+    btn.addEventListener('click', () => {
+      const copy = btn.parentElement.querySelector('.grid').cloneNode(true);
+      n++;
+      for (const el of copy.querySelectorAll('[id]')) el.id += '-' + n;
+      for (const l of copy.querySelectorAll('label[for]')) l.htmlFor += '-' + n;
+      for (const el of copy.querySelectorAll('input, select, textarea')) el.value = '';
+      copy.classList.add('more');
+      btn.before(copy);
+      copy.querySelector('input, select, textarea').focus();
+    });
+  }
+
   // Submit never sends anything.
   document.getElementById('apply').addEventListener('submit', (e) => {
     e.preventDefault();

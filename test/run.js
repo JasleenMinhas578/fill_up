@@ -242,6 +242,17 @@ let dbg = null;
   }, { profile, resume });
   ok(checks < 100000, `1000 radio groups checked ${checks} label candidates`);
 
+  // the test application's "Add another" buttons add an empty entry, and a fill puts the next saved one in it
+  const ap = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+  await ap.goto('file://' + path.join(root, 'practice/index.html'));
+  await ap.click('#addjob'); await ap.click('#addschool');
+  for (const f of ['content/rules.js', 'content/filler.js']) await ap.addScriptTag({ path: path.join(root, f) });
+  const two = Object.assign({}, profile, { education: profile.education.concat({ school: 'Ryerson University', degree: "Master's", field: 'Data Science', start: '2026-09' }) });
+  await ap.evaluate(async (d) => window.__fillup.run(d), { profile: two, resume });
+  const av = (id) => ap.$eval('#' + id, (e) => (e.tagName === 'SELECT' ? e.options[e.selectedIndex].text : e.value));
+  eq([await av('jt-2'), await av('jc-2'), await av('s1-2'), await av('d1-2')], ['Tutor', 'Memorial University', 'Ryerson University', "Master's Degree"], 'second job and school filled');
+  await ap.close();
+
   // a form in a frame from another site: the panel links to it
   const fp = await browser.newPage();
   await fp.route('https://jobs.example.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<label>Email <input></label>' }));
