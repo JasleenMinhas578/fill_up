@@ -415,6 +415,16 @@ let dbg = null;
   });
   eq(round, { changed: true, after: 'Asha', resName: 'cv.pdf', wrong: 'That passphrase does not open this backup.',
     bad: 'This backup is damaged or has been changed.', untouched: 'Asha', oldWorks: true, restored: 'Asha', resume: 'cv.pdf' });
+  // a restored profile keeps only the details Fillup knows: unknown keys and malformed resume entries are dropped
+  eq(await op.evaluate(async () => {
+    const p = await Vault.getProfile();
+    await Vault.saveProfile(Object.assign({}, p, { evil: 1, resumes: [...p.resumes, { id: 5, name: 'bad' }, 'x'] }));
+    const b = await Vault.exportBackup();
+    await Vault.importBackup(b, 'correct horse');
+    await Vault.unlock('correct horse');
+    const q = await Vault.getProfile();
+    return ['evil' in q, q.resumes, q.defaultResumeId === p.defaultResumeId, q.started];
+  }), [false, [{ id: (await op.evaluate(async () => (await Vault.getProfile()).defaultResumeId)), name: 'cv.pdf', size: 9 }], true, true]);
   // "don't ask again": the vault stays open after the session key is gone, until it is locked
   // The kept key is a non-extractable CryptoKey in IndexedDB, never raw bytes in local storage.
   const stay = await op.evaluate(async () => {
