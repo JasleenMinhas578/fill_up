@@ -570,19 +570,20 @@
       }));
       if (!profile.resumes.length) body.append(h('p', { class: 'hint', text: 'No resume saved yet.' }));
     }
+    const readMsg = h('p', { class: 'hint', role: 'status' });
     const pick = h('input', { type: 'file', accept: '.pdf,.doc,.docx,.rtf,.txt', class: 'file' });
     pick.addEventListener('change', async () => {
       const f = pick.files[0];
       pick.value = '';
       if (!f) return;
-      if (f.size > 10 * 1048576) { alert('That file is over 10 MB. Please choose a smaller one.'); return; }
+      if (f.size > 10 * 1048576) { readMsg.textContent = 'That file is over 10 MB. Please choose a smaller one.'; return; }
+      readMsg.textContent = '';
       const id = await Vault.addResume(f.name, f.type, await f.arrayBuffer());
       profile.resumes.push({ id, name: f.name, size: f.size });
       if (!profile.defaultResumeId) profile.defaultResumeId = id;
       draw();
       await saveNow();
     });
-    const readMsg = h('p', { class: 'hint', role: 'status' });
     const read = h('input', { type: 'file', accept: '.pdf,.docx,.txt', class: 'file' });
     read.addEventListener('change', async () => {
       const f = read.files[0];

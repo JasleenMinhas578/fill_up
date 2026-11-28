@@ -286,6 +286,7 @@ let dbg = null;
   await kp.mouse.move(...undoBox);
   eq(await note(), rest);
   ok(await kp.evaluate(() => window.__shadow.querySelector('.act').title.length > 10), 'the tip is the button\'s title');
+  eq(await kp.evaluate(() => new Set([...window.__shadow.querySelectorAll('footer .act')].map((b) => b.getBoundingClientRect().top)).size), 1, 'the footer buttons fit on one line');
   await kp.close();
 
   // ---- vault and profile page ----
@@ -338,6 +339,9 @@ let dbg = null;
   await op.locator('#s-resumes input[type=file]').nth(1).setInputFiles({ name: 'cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF test') });
   await op.waitForFunction(() => document.getElementById('saved').textContent.startsWith('Saved'));
   ok((await op.textContent('#sections')).includes('cv.pdf'));
+  await op.locator('#s-resumes input[type=file]').nth(1).setInputFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1048576 + 1) });
+  ok((await op.textContent('#s-resumes p[role=status]')).includes('over 10 MB'), 'a file too big is refused in the page, not with alert()');
+  ok(!(await op.getAttribute('#save', 'class')), 'Save is a secondary button: the page saves by itself');
   const raw = await op.evaluate(() => new Promise((res) => { const r = indexedDB.open('fillup'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').getAll(); g.onsuccess = () => res(JSON.stringify(g.result)); }; }));
   ok(!raw.includes('Asha') && !raw.includes('cv.pdf'), 'stored data must be encrypted');
   await op.reload(); await op.waitForSelector('#app:not([hidden])');
