@@ -164,7 +164,8 @@
     }
     host = document.createElement('div');
     host.setAttribute('data-fillup-panel', '');
-    host.style.cssText = `all:initial;position:fixed;top:12px;${side}:12px;z-index:2147483647;`;
+    // Important, so the page's own !important rules cannot hide or move it.
+    for (const [k, v] of [['all', 'initial'], ['position', 'fixed'], ['top', '12px'], [side, '12px'], ['z-index', '2147483647']]) host.style.setProperty(k, v, 'important');
     const sh = host.attachShadow({ mode: 'closed' });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CSS);
@@ -404,8 +405,8 @@
     });
     const moveBtn = el('button', { class: 'x', title: 'Move to the other side', 'aria-label': 'Move the panel to the other side of the page', text: '⇆', onclick: () => {
       side = side === 'right' ? 'left' : 'right';
-      host.style.left = side === 'left' ? '12px' : '';
-      host.style.right = side === 'right' ? '12px' : '';
+      host.style.removeProperty(side === 'left' ? 'right' : 'left');
+      host.style.setProperty(side, '12px', 'important');
     } });
     const minBtn = el('button', { class: 'x', title: 'Shrink', 'aria-label': 'Shrink the panel', text: '–', onclick: () => {
       const small = box.classList.toggle('min');
