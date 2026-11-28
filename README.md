@@ -12,25 +12,23 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/JasleenMinhas578/fill_up/releases/latest"><b>⬇️ Download</b></a> ·
+  <a href="https://chromewebstore.google.com/detail/fillup/epcainalmmimgpjjmeofgbmadhgloaka"><b>⬇️ Add to Chrome</b></a> ·
   <a href="#-get-started-in-3-steps"><b>🚀 Get started</b></a> ·
   <a href="#-questions"><b>❓ Questions</b></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/JasleenMinhas578/fill_up/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/JasleenMinhas578/fill_up/total?color=1f37a6&label=downloads"></a>
+  <a href="https://chromewebstore.google.com/detail/fillup/epcainalmmimgpjjmeofgbmadhgloaka"><img alt="Chrome Web Store users" src="https://img.shields.io/chrome-web-store/users/epcainalmmimgpjjmeofgbmadhgloaka?color=1f37a6&label=users"></a>
+  <a href="https://chromewebstore.google.com/detail/fillup/epcainalmmimgpjjmeofgbmadhgloaka"><img alt="Chrome Web Store rating" src="https://img.shields.io/chrome-web-store/rating/epcainalmmimgpjjmeofgbmadhgloaka?color=1f37a6"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/JasleenMinhas578/fill_up?style=flat&color=1f37a6"></a>
   <a href="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/JasleenMinhas578/fill_up/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f37a6">
+  <a href="https://chromewebstore.google.com/detail/fillup/epcainalmmimgpjjmeofgbmadhgloaka"><img alt="Chrome Web Store version" src="https://img.shields.io/chrome-web-store/v/epcainalmmimgpjjmeofgbmadhgloaka?color=1f37a6&label=version"></a>
   <img alt="Your data sent: 0 bytes" src="https://img.shields.io/badge/your%20data%20sent-0%20bytes-ffe66d?labelColor=1f37a6">
 </p>
 
-<!-- After publishing to the Chrome Web Store, add the live user count here:
-  <img alt="Chrome Web Store users" src="https://img.shields.io/chrome-web-store/users/YOUR_EXTENSION_ID?color=1f37a6">
--->
 
 <p align="center">
-  <img src="docs/images/practice-light.png" width="860" alt="Fillup's panel over a filled job application: most fields filled and outlined in green, a few to check, a few left empty">
+  <img src="docs/store/screenshot-1-fill-in-one-click.png" width="860" alt="Fillup's panel over a filled job application: most fields filled and outlined in green, a few to check, a few left empty">
 </p>
 
 ## ✨ Why Fillup
@@ -44,11 +42,7 @@
 
 ## 🚀 Get started in 3 steps
 
-**1. 📦 Install** (Chrome Web Store coming soon)
-
-- Download `fillup-1.0.0.zip` from the [latest release](https://github.com/JasleenMinhas578/fill_up/releases/latest) and unzip it.
-- Open `chrome://extensions` and turn on **Developer mode** (top right).
-- Click **Load unpacked** and choose the unzipped folder.
+**1. 📦 Install.** Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/fillup/epcainalmmimgpjjmeofgbmadhgloaka) and click **Add to Chrome**. Then pin it: click the puzzle piece 🧩 at the top right of Chrome, then the pin next to Fillup.
 
 **2. 📝 Set up.** Choose a passphrase, then let Fillup read your resume (PDF or Word), or skip that and fill it in by hand. A checklist shows what's next.
 
@@ -67,9 +61,11 @@
 
 ## 🎨 See it
 
-| Your profile | Dark mode |
+| 📄 **Start from your resume** | ✅ **Know what's filled and what's left** |
 |---|---|
-| <img src="docs/images/profile-light.png" alt="Profile page with the getting-started checklist"> | <img src="docs/images/practice-dark.png" alt="A filled application in dark mode"> |
+| <img src="docs/store/screenshot-2-start-from-resume.png" alt="Fillup's first screen: choose a resume and Fillup drafts your profile from it"> | <img src="docs/store/screenshot-3-see-what-is-left.png" alt="Fillup's panel showing answers to check, and a box to answer a question it didn't know"> |
+| 🔒 **Your details stay in your browser** | 🌙 **Any careers site, light or dark** |
+| <img src="docs/store/screenshot-4-private.png" alt="The passphrase screen that locks your details on your computer"> | <img src="docs/store/screenshot-5-any-site-light-dark.png" alt="Fillup's profile page and a filled application in dark mode"> |
 
 ## 🔒 Your data
 

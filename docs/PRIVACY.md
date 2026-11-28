@@ -1,6 +1,6 @@
 # Fillup privacy policy
 
-Last updated: 27 November 2026 (version 1.0.0)
+Last updated: 27 November 2026 (version 1.0.1)
 
 Fillup is a browser extension that fills job application forms from details you save in it. This policy explains what it stores, where, and what it sends. The short version: your details stay in your browser, and Fillup sends nothing about you to anyone.
 
