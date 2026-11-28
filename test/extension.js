@@ -130,6 +130,8 @@ async function fresh(file, key) {
     '/shadow': `<div id="host"></div><script>
       window.__closed = host.attachShadow({ mode: 'closed' });
       window.__closed.innerHTML = '<label>Email <input id="e"></label>';</script>`,
+    '/frame': '<h1>Apply</h1><iframe src="/form" style="width:600px;height:300px"></iframe>',
+    '/form': '<label>Email <input id="e"></label>',
   };
   await t.ctx.route('https://jobs.test/**', (r) => r.fulfill({ contentType: 'text/html', body: pages[new URL(r.request().url()).pathname] }));
   const cdp = await t.ctx.browser().newBrowserCDPSession();
@@ -144,6 +146,9 @@ async function fresh(file, key) {
   // a field inside a closed shadow root is reached through chrome.dom
   const sp = await fillSite('https://jobs.test/shadow');
   assert.strictEqual(await sp.evaluate(() => window.__closed.getElementById('e').value), 'asha.rao@example.com');
+  // a form inside a frame from the same site is filled too
+  const fp = await fillSite('https://jobs.test/frame');
+  assert.strictEqual(await fp.frames().find((f) => f.url().endsWith('/form')).inputValue('#e'), 'asha.rao@example.com');
   await t.ctx.close();
 
   t = await fresh('sample-resume.docx', 'Space');
