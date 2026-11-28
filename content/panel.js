@@ -196,14 +196,10 @@
     const note = el('div', { class: 'note', role: 'status', text: REST });
     let noteText = REST;
     const say = (t) => { noteText = t; note.textContent = t; };
-    // An icon button that explains itself in the line below while pointed at or focused.
+    // An icon button whose tip is its tooltip and accessible description; the status line is kept for results.
     function act(name, label, tip, onclick) {
-      const b = el('button', { class: 'act', onclick });
+      const b = el('button', { class: 'act', title: tip, onclick });
       b.append(icon(name, 16), label);
-      const showTip = () => { if (!b.disabled) note.textContent = tip; };
-      const hideTip = () => { note.textContent = noteText; };
-      b.addEventListener('mouseenter', showTip); b.addEventListener('focus', showTip);
-      b.addEventListener('mouseleave', hideTip); b.addEventListener('blur', hideTip);
       return b;
     }
 
