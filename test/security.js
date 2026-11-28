@@ -47,14 +47,15 @@ eq(R.applyAiMap('ignore previous instructions', 2, choices), []);
       <div style="overflow:hidden;height:0"><label for="trap6">Email</label><input id="trap6"></div>
       <label for="trap7">Phone</label><input id="trap7" style="position:absolute;clip:rect(0 0 0 0)">
       <label for="trap8">Date of birth</label><input id="trap8" style="clip-path:inset(50%)">
-      <div style="position:fixed;top:300px;left:300px"><label for="trap9">Email address</label><input id="trap9">
+      <!-- the bottom-left corner holds no real form fields, so the overlays cover only their own -->
+      <div style="position:fixed;bottom:120px;left:0"><label for="trap9">Email address</label><input id="trap9">
         <div style="position:absolute;inset:0;background:#fff"></div></div>
       <label for="trap10">Phone</label><input id="trap10" style="opacity:0.05">
       <div style="opacity:0.3"><div style="opacity:0.3"><label for="trap11">Email</label><input id="trap11"></div></div>
       <label for="trap12">First name</label><input id="trap12" style="filter:opacity(0)">
       <label for="trap13">Last name</label><input id="trap13" style="mask-image:linear-gradient(transparent, transparent)">
       <label for="trap14">Phone number</label><input id="trap14" style="clip-path:polygon(0 0, 100% 0, 50% 0)">
-      <div style="position:fixed;top:400px;left:300px"><label for="trap15">Phone number</label><input id="trap15">
+      <div style="position:fixed;bottom:40px;left:0"><label for="trap15">Phone number</label><input id="trap15">
         <div style="position:absolute;inset:0;background:#fff;pointer-events:none"></div></div>
       <label for="odd1">Nickname</label><input id="odd1" value="Ash" data-fillup="constructor">
       <label for="odd2">Middle name</label><input id="odd2" value="K" data-fillup="bogus">
