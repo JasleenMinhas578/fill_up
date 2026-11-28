@@ -227,9 +227,15 @@ let dbg = null;
   eq(await page.evaluate(() => [sho.shadowRoot.getElementById('se').value, window.__closed.getElementById('ce').value]), ['asha@example.com', '']);
   // a long form of unlabelled radio groups still fills quickly (this took about 7 s before)
   await page.setContent('<form>' + Array.from({ length: 1000 }, (_, i) => `<div><div><label><input type="radio" name="q${i}" value="Yes">Yes</label><label><input type="radio" name="q${i}" value="No">No</label></div></div>`).join('') + '</form>');
-  const t0 = Date.now();
-  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
-  ok(Date.now() - t0 < 3000, `1000 radio groups took ${Date.now() - t0} ms`);
+  // count the work, not the time, so a busy machine cannot fail it: each label candidate checked is one call
+  const checks = await page.evaluate(async (d) => {
+    const cdp = Node.prototype.compareDocumentPosition;
+    let n = 0;
+    Node.prototype.compareDocumentPosition = function (o) { n++; return cdp.call(this, o); };
+    try { await window.__fillup.run(d); } finally { Node.prototype.compareDocumentPosition = cdp; }
+    return n;
+  }, { profile, resume });
+  ok(checks < 100000, `1000 radio groups checked ${checks} label candidates`);
 
   // a form in a frame from another site: the panel links to it
   const fp = await browser.newPage();
@@ -296,10 +302,10 @@ let dbg = null;
   const note = () => kp.evaluate(() => window.__shadow.querySelector('.note').textContent);
   const rest = await note();
   const undoBox = await kp.evaluate(() => { const r = window.__shadow.querySelector('.act').getBoundingClientRect(); return [r.x + 10, r.y + 10]; });
-  await kp.mouse.move(...undoBox);
+  eq(await kp.evaluate(() => new Set([...window.__shadow.querySelectorAll('footer .act')].map((b) => b.getBoundingClientRect().top)).size), 1, 'the footer buttons fit on one line');
+  await kp.mouse.move(...undoBox);   // hovering lifts the button 1px, so the line is measured before
   eq(await note(), rest);
   ok(await kp.evaluate(() => window.__shadow.querySelector('.act').title.length > 10), 'the tip is the button\'s title');
-  eq(await kp.evaluate(() => new Set([...window.__shadow.querySelectorAll('footer .act')].map((b) => b.getBoundingClientRect().top)).size), 1, 'the footer buttons fit on one line');
   await kp.close();
 
   // ---- vault and profile page ----
@@ -336,16 +342,17 @@ let dbg = null;
   await op.click('#start-manual');
   await op.waitForSelector('#app:not([hidden])');
   // a field's underline stands out from the sheet (3:1) in both themes
+  const still = await op.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });   // colours settle at once
   for (const theme of ['light', 'dark']) {
     const [line, sheet] = await op.evaluate(async (t) => {
       await FillupTheme.set(t);
-      await new Promise((r) => setTimeout(r, 300));   // let the colour transition finish
       const i = document.querySelector('#sections input[type=text]');
       return [getComputedStyle(i).borderBottomColor, getComputedStyle(i.closest('section')).backgroundColor];
     }, theme);
     ok(contrast(line, sheet) >= 3, `${theme}: field underline ${line} on ${sheet}`);
   }
   await op.evaluate(() => FillupTheme.set('system'));
+  await still.evaluate((e) => e.remove());
   const first = op.locator('section', { hasText: 'Personal details' }).locator('input').first();
   await first.fill('Asha');
   await op.locator('section', { hasText: 'Common questions' }).locator('select').first().selectOption('Yes');

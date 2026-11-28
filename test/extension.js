@@ -99,16 +99,18 @@ async function fresh(file, key) {
   await t.page.waitForFunction(() => [...document.querySelectorAll('#s-custom input')].filter((i) => /^Tool [12]$/.test(i.value)).length === 2);
   // an edit the person is typing is never thrown away by that reload
   await first.fill('Asha2');
+  await t.page.evaluate(() => { window.__changed = new Promise((res) => chrome.runtime.onMessage.addListener((m) => m.type === 'fillup-profile-changed' && res())); });
   await learn(['Tool 3']);
-  await t.page.waitForTimeout(300);
+  await t.page.evaluate(() => window.__changed);   // the page has heard about the change
   assert.strictEqual(await first.inputValue(), 'Asha2');
   // a fill works without the AI permission, skips the AI quietly and never opens the AI page
   await pr.reload();
   await pr.waitForSelector('#practice-fill:not([hidden])');
-  await pr.click('#practice-fill');
+  // the same message as the page's button, but this one answers once the fill and its AI pass are done
+  const fillNow = () => pr.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'fillup', action: 'fill' }, res)));
+  await fillNow();
   await pr.waitForSelector('div[data-fillup-panel]');
   assert.ok((await pr.inputValue('#fn')).length > 0, 'the practice form was filled');
-  await pr.waitForTimeout(1000);
   assert.strictEqual(await offscreenPages(), 0, 'no AI page without the permission');
   // with the permission but no model downloaded yet, a fill still never opens the AI page
   await pr.evaluate(() => document.body.append(Object.assign(document.createElement('button'), {
@@ -116,8 +118,7 @@ async function fresh(file, key) {
   await pr.click('#grant');
   await pr.waitForFunction(() => chrome.permissions.contains({ permissions: ['offscreen'] }));
   assert.strictEqual(await sw.evaluate(async () => (await chrome.storage.local.get('fillupAiDownloaded')).fillupAiDownloaded), undefined);
-  await pr.click('#practice-fill');
-  await pr.waitForTimeout(1000);
+  await fillNow();
   assert.strictEqual(await offscreenPages(), 0, 'no AI page before the model is downloaded');
   // the background asks the AI page through the same retry helper as the profile page
   const st = await sw.evaluate(() => askAI('status'));
