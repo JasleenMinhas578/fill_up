@@ -174,9 +174,9 @@
     const groups = { check: [], none: [], filled: [] };
     for (const it of r.items) if (groups[it.status]) groups[it.status].push(it);
     const META = {
-      check: { label: 'to check', color: 'var(--check)', how: 'I filled these, but a second pair of eyes helps. Click one to see it on the page, then tick it if it looks right.' },
-      none: { label: 'not filled', color: 'var(--err)', how: 'I left these for you rather than guess. Type an answer right here and press Fill, or click a question to jump to it.' },
-      filled: { label: 'filled', color: 'var(--good)', how: 'These are done and outlined in green on the page. Click one to see it.' },
+      check: { label: 'to check', color: 'var(--check)', how: 'Filled, but worth a second look. Click a question to see it on the page, and press Right if the answer is correct.' },
+      none: { label: 'not filled', color: 'var(--err)', how: 'Left empty rather than guessed. Type an answer here and press Fill, or click a question to go to it on the page.' },
+      filled: { label: 'filled', color: 'var(--good)', how: 'Filled and outlined in green on the page. Click one to see it.' },
     };
     // A form in a frame from another site: link to it (http and https only).
     let frame = null;
@@ -193,7 +193,7 @@
     const next = el('div', { class: 'next' });
     const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Fields' });
     const pane = el('div', { class: 'pane', role: 'tabpanel', id: 'pane' });
-    const REST = 'Nothing was submitted. Give it a quick look, then send it off yourself. Good luck!';
+    const REST = 'Nothing has been submitted. Review the form, then submit it yourself.';
     const note = el('div', { class: 'note', role: 'status', text: REST });
     let noteText = REST;
     const say = (t) => { noteText = t; note.textContent = t; };
@@ -228,14 +228,14 @@
         fill.disabled = true;
         const res = await send('fillOne', { frameId: it.frameId, fid: it.fid, value: input.value, remember: keep.checked, label: it.label, key: it.key });
         fill.disabled = false;
-        if (!res.ok) { err.textContent = res.why || 'I could not fill that one.'; return; }
+        if (!res.ok) { err.textContent = res.why || 'Could not fill this field.'; return; }
         groups.none.splice(groups.none.indexOf(it), 1);
         it.status = 'filled';
         it.detail = res.shown || input.value;
         it.cat = it.cat || 'Your answers';
         groups.filled.push(it);
         say(res.notSaved ? `Filled on this page, but not saved to your profile: ${res.notSaved}`
-          : !res.remembered ? 'Filled!' : res.remembered === 'answer' ? 'Filled, and I will remember this answer next time.'
+          : !res.remembered ? 'Filled.' : res.remembered === 'answer' ? 'Filled. This answer is saved for next time.'
           : `Filled, and saved to your profile as your ${res.remembered}.`);
         if (!groups.none.length) current = groups.check.length ? 'check' : 'filled';
         redraw();
@@ -254,7 +254,7 @@
           if (!res.ok) { err.textContent = res.why || res.error || 'The AI could not write a draft.'; say(noteText); return; }
           input.value = res.text;
           input.focus();
-          say('Here is a draft. Edit it until it sounds like you, then press Fill.');
+          say('Draft ready. Edit it so it sounds like you, then press Fill.');
         } });
       }
       wrap.append(el('div', { class: 'edit' }, input, fill, draftBtn, el('label', { class: 'keep' }, keep, 'Remember'), err));
@@ -266,12 +266,12 @@
       go.append(it.label, el('span', { text: it.detail }));
       const out = el('div', { class: 'row' }, go);
       if (kind === 'check') {
-        const okBtn = el('button', { class: 'ok', title: 'Yes, this one is right', 'aria-label': `Mark "${it.label}" as right`, 'data-k': 'ok' + id(it), onclick: () => {
+        const okBtn = el('button', { class: 'ok', title: 'This answer is correct', 'aria-label': `Mark "${it.label}" as right`, 'data-k': 'ok' + id(it), onclick: () => {
           groups.check.splice(groups.check.indexOf(it), 1);
           it.status = 'filled';
           groups.filled.push(it);
           send('confirm', { frameId: it.frameId, fid: it.fid });
-          if (!groups.check.length) { current = groups.none.length ? 'none' : 'filled'; say('All checked. Nicely done!'); }
+          if (!groups.check.length) { current = groups.none.length ? 'none' : 'filled'; say('All answers checked.'); }
           redraw();
         } });
         okBtn.append(icon('check', 13), 'Right');
@@ -284,7 +284,7 @@
       const list = groups[current];
       pane.replaceChildren(el('p', { class: 'how', text: META[current].how }));
       if (!list.length) {
-        pane.append(el('div', { class: 'empty', text: current === 'check' ? 'Nothing left to check. You are all caught up.' : current === 'none' ? 'Nothing was left empty. That was easy!' : 'Nothing was filled on this page yet.' }));
+        pane.append(el('div', { class: 'empty', text: current === 'check' ? 'Nothing left to check.' : current === 'none' ? 'No fields were left empty.' : 'Nothing has been filled on this page yet.' }));
         return;
       }
       if (current === 'none') {
@@ -294,11 +294,11 @@
           if (!by[name]) continue;
           pane.append(el('p', { class: 'sub', text: `${name} (${by[name].length})` }), ...by[name].map((it) => editable(it)));
         }
-        const saveBox = el('div', { class: 'save' }, 'Typed some of these in yourself? Teach me once and I will remember them next time.');
+        const saveBox = el('div', { class: 'save' }, 'Typed answers into the page yourself? Fillup can save them for next time.');
         const saveBtn = el('button', { onclick: async () => {
           const res = await send('learn');
-          say(res.ok ? (res.saved ? `Got it! ${plural(res.saved, 'answer', 'answers')} saved for next time.`
-            : 'Nothing new to remember yet. Type into the empty fields first.') : 'I could not save those. Is Fillup unlocked?');
+          say(res.ok ? (res.saved ? `${plural(res.saved, 'answer', 'answers')} saved for next time.`
+            : 'Nothing new to save. Type into the empty fields first.') : 'Could not save your answers. Check that Fillup is unlocked.');
         } });
         saveBtn.append(icon('save', 15), 'Remember my answers');
         saveBox.append(saveBtn);
@@ -331,7 +331,7 @@
       const steps = [];
       if (c) steps.push(`check ${plural(c, 'answer', 'answers')}`);
       if (n) steps.push(`fill ${plural(n, 'field', 'fields')} yourself`);
-      next.textContent = (steps.length ? 'Up next: ' + steps.join(', then ') + '.' : total ? 'All done! Have a read through, then submit it yourself.' : '')
+      next.textContent = (steps.length ? 'Up next: ' + steps.join(', then ') + '.' : total ? 'Review the form, then submit it yourself.' : '')
         + (r.already ? ` ${plural(r.already, 'field', 'fields')} already had a value and ${r.already === 1 ? 'was' : 'were'} left alone.` : '');
       if (!total && !r.already && frame) {
         lead.textContent = `The form is in a frame from ${frame.hostname}`;
@@ -384,23 +384,23 @@
 
     const out = el('textarea', { class: 'out', readonly: true, 'aria-label': 'Problem report' });
     out.hidden = true;
-    const undoBtn = act('undo', 'Undo fill', 'Changed your mind? I will put every field back the way it was.', async () => {
+    const undoBtn = act('undo', 'Undo fill', 'Puts every field Fillup filled back the way it was.', async () => {
       await send('undo');
       undoBtn.disabled = true;
-      say('All undone. Click the Fillup icon whenever you want another go.');
+      say('Every field is back the way it was. Click the Fillup icon to fill again.');
     });
-    const editBtn = act('edit', 'Edit profile', 'Want to tweak your details? Your profile is one click away.', () => send('options'));
-    const reportBtn = act('flag', 'Report problem', 'Did I miss something? I will copy a report of how this page is built. It never includes what you typed.', async () => {
+    const editBtn = act('edit', 'Edit profile', 'Opens your Fillup profile.', () => send('options'));
+    const reportBtn = act('flag', 'Report problem', 'Copies a description of how this page builds its form, for a bug report. It never includes what you typed.', async () => {
       const res = await send('report');
-      if (!res.ok) { say('Sorry, I could not build the report.'); return; }
+      if (!res.ok) { say('Could not build a report for this page.'); return; }
       try {
         await navigator.clipboard.writeText(res.text);
-        say('Report copied. Paste it wherever you are reporting the problem. Thank you!');
+        say('Report copied. Paste it where you are reporting the problem.');
       } catch (e) {
         out.hidden = false;
         out.value = res.text;
         out.select();
-        say('Copy the text above and paste it wherever you are reporting the problem.');
+        say('Copy the text above and paste it where you are reporting the problem.');
       }
     });
     const moveBtn = el('button', { class: 'x', title: 'Move to the other side', 'aria-label': 'Move the panel to the other side of the page', text: '⇆', onclick: () => {

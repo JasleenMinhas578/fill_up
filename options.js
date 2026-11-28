@@ -153,7 +153,7 @@
       $('pass1').type = $('pass2').type = 'password';
       await app();
     } catch (e) {
-      err.textContent = 'Something went wrong: ' + e.message;
+      err.textContent = 'Could not open Fillup: ' + e.message;
     } finally {
       $('gate-go').disabled = false;
     }
@@ -576,7 +576,7 @@
       const f = pick.files[0];
       pick.value = '';
       if (!f) return;
-      if (f.size > 10 * 1048576) { readMsg.textContent = 'That file is over 10 MB. Please choose a smaller one.'; return; }
+      if (f.size > 10 * 1048576) { readMsg.textContent = 'That file is over 10 MB. Choose a smaller one.'; return; }
       readMsg.textContent = '';
       const id = await Vault.addResume(f.name, f.type, await f.arrayBuffer());
       profile.resumes.push({ id, name: f.name, size: f.size });
@@ -589,7 +589,7 @@
       const f = read.files[0];
       read.value = '';
       if (!f) return;
-      readMsg.textContent = 'Reading the resume on this computer…';
+      readMsg.textContent = 'Reading your resume on this computer…';
       try {
         await importResume(f);
         render();
@@ -739,7 +739,7 @@
     const left = items.filter((i) => !i.done).length;
     const hide = h('button', { class: 'link-btn', type: 'button', text: 'Hide', onclick: async () => { await local.set({ fillupGuideHidden: true }); render(); } });
     return h('div', { class: 'guide' },
-      h('div', { class: 'guide-head' }, h('h2', { text: left ? 'Get started' : 'You are all set' }), h('span', { class: 'hint', text: left ? `${4 - left} of 4 done` : 'Happy applying!' }), hide),
+      h('div', { class: 'guide-head' }, h('h2', { text: left ? 'Get started' : 'You are all set' }), h('span', { class: 'hint', text: `${4 - left} of 4 done` }), hide),
       h('ol', {}, items.map((i) => h('li', { class: i.done ? 'done' : null },
         h('span', { class: 'tick', 'aria-hidden': 'true', text: i.done ? '✓' : '' }),
         h('b', { text: i.title }),

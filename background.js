@@ -160,7 +160,7 @@ async function aiPass(where, report, profile) {
   if (!choices.length) return;
   const st = await askAI('status');
   if (!st.supported || !st.downloaded) return;
-  await panelSay(where, `Asking your local AI about ${unknown.length} question${unknown.length === 1 ? '' : 's'} I did not know…`);
+  await panelSay(where, `Asking your local AI about ${unknown.length} question${unknown.length === 1 ? '' : 's'} Fillup did not know…`);
   let map;
   try {
     map = (await askAI('mapQuestions', { questions: unknown.map((i) => i.label), choices: choices.map((c) => ({ id: c.id, label: c.label })) })).map || [];
@@ -182,7 +182,7 @@ async function aiPass(where, report, profile) {
   if (filled) {
     await pageCall(where, 0, 'panel.update', [report, `Your local AI answered ${filled} more question${filled === 1 ? '' : 's'}. They are under "to check".`]).catch(() => {});
   } else {
-    await panelSay(where, 'Your local AI could not match the questions I did not know.');
+    await panelSay(where, 'Your local AI could not match the questions Fillup did not know to your profile.');
   }
 }
 
