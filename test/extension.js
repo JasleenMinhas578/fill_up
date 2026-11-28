@@ -32,7 +32,11 @@ async function fresh(file, key) {
   assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'start-file', 'Tab reaches "Choose resume"');
   assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('start-file').parentElement).outlineStyle), 'solid', 'focus ring shown');
   await page.bringToFront();   // a file picker only opens in the active tab
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(key)]);
+  // Playwright turns on picker interception without waiting for a reply, so make one round trip before the key press.
+  const picked = page.waitForEvent('filechooser');
+  await page.evaluate(() => 0);
+  await page.keyboard.press(key);
+  const chooser = await picked;
   await chooser.setFiles(path.join(root, 'test', file));
   await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
   const profile = await page.evaluate(() => Vault.getProfile());
