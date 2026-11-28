@@ -257,7 +257,7 @@ let dbg = null;
     return [r.frame, sh.querySelector('.lead').textContent, a.textContent, a.href, a.target, a.rel,
       sh.querySelector('.tabs').getClientRects().length, sh.querySelector('.act').disabled];
   }, { profile, resume });
-  eq(inFrame, ['https://jobs.example.com/apply?id=7', 'The form is in a frame from jobs.example.com', 'Open the form directly',
+  eq(inFrame, ['https://jobs.example.com/apply?id=7', 'The form is in a frame from https://jobs.example.com', 'Open the form directly',
     'https://jobs.example.com/apply?id=7', '_blank', 'noopener noreferrer', 0, true], 'with nothing filled, no empty tabs and no Undo');
   await fp.close();
 

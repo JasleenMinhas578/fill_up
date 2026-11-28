@@ -334,7 +334,7 @@
       next.textContent = (steps.length ? 'Up next: ' + steps.join(', then ') + '.' : total ? 'Review the form, then submit it yourself.' : '')
         + (r.already ? ` ${plural(r.already, 'field', 'fields')} already had a value and ${r.already === 1 ? 'was' : 'were'} left alone.` : '');
       if (!total && !r.already && frame) {
-        lead.textContent = `The form is in a frame from ${frame.hostname}`;
+        lead.textContent = `The form is in a frame from ${frame.origin}`;
         next.replaceChildren('Fillup cannot reach it from this page. ',
           el('a', { href: frame.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open the form directly' }), ', then click Fillup again.');
       }
