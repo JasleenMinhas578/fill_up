@@ -33,7 +33,7 @@
     // Questions come first, so "right to work in this country" is not read as the country field.
     { key: 'sponsorship', re: /sponsor/, long: true },
     { key: 'workAuth', re: WORKAUTH, long: true },
-    { key: 'dateOfBirth', re: /date of birth|birth ?date|year of birth|birth ?year|\bdob\b|birthday|\bborn\b/, long: true },
+    { key: 'dateOfBirth', re: /date of birth|birth ?date|year of birth|birth ?year|\bdob\b|birthday|\bborn\b/, not: /where|place|country|city/, long: true },
     { key: 'citizenship', re: /citizenship|nationality|country of citizen|citizen of which/, long: true },
     { key: 'pronouns', re: /pronoun/, long: true },
     { key: 'gender', re: /gender|\bsex\b/, not: /transgender|orientation/, long: true },
@@ -53,7 +53,8 @@
     { key: 'preferredName', re: /preferred (first )?name|nickname|known as/ },
     { key: 'fullName', re: /^(full |legal |your |candidate |applicant )?name$|full name|legal name|your name/, not: /company|employer|school|user|file|emergency|reference|manager|recruit|referr/ },
     { key: 'email', re: /e ?mail/ },
-    { key: 'phone', re: /phone|mobile|telephone|\bcell\b/, not: /extension|\bext\b|code|type|device/ },
+    // "Phone (include country code)" is still the phone number; "Phone country code" is its own field.
+    { key: 'phone', re: /phone|mobile|telephone|\bcell\b/, not: /extension|\bext\b|(?<!\b(includ(e|ing)|with) (the |your )?country )code|type|device/ },
     { key: 'address2', re: /address (line )?2|apartment|\bapt\b|suite|\bunit\b/ },
     { key: 'address1', re: /address( line)?( 1)?$|street address|^address|mailing address|home address/, not: /e ?mail|web|\bip\b/ },
     { key: 'city', re: /\bcity\b|\btown\b|municipality/ },

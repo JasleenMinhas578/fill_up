@@ -7,6 +7,13 @@ const root = path.resolve(__dirname, '..');
 let pass = 0;
 const ok = (c, m) => { assert.ok(c, m); pass++; };
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); pass++; };
+// WCAG contrast ratio of two computed colours, "rgb(r, g, b)".
+const contrast = (a, b) => {
+  const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+};
 
 // ---- rules ----
 const key = (label, extra) => { const r = R.matchKey(Object.assign({ label: R.norm(label), attr: '', ac: [] }, extra)); return r && (r.ambiguous ? 'AMBIGUOUS' : r.key); };
@@ -35,6 +42,9 @@ eq(eth('South Asian', ['White', 'Asian (Not Hispanic or Latino)', 'Two or More R
 eq(eth('South Asian', ['East Asian', 'South Asian', 'Southeast Asian']), 'South Asian');
 eq(eth('Indian', ['American Indian or Alaska Native', 'White']), null);
 eq(key('Country of citizenship'), 'citizenship');
+eq([key('Where were you born?'), key('When were you born?')], [null, 'dateOfBirth']);
+eq([key('Phone (include country code)'), key('Mobile number (with country code)'), key('Phone (including the country code)')], ['phone', 'phone', 'phone']);
+eq([key('Phone country code'), key('Zip code'), key('Postal code (include country code)'), key('Phone code')], [null, 'postalCode', 'postalCode', null]);
 const ch = R.aiChoices({ personal: { firstName: 'A', dateOfBirth: '2001-01-01' }, links: {}, common: { workAuth: 'Yes', gender: 'Woman' }, education: [{ school: 'MUN', start: '2020-01' }], experience: [], skills: ['SQL'], custom: [{ q: 'Do you drive?', a: 'Yes' }], extraLinks: [] });
 eq(ch.map((c) => c.id), ['firstName', 'gender', 'eduSchool', 'skills', 'saved1']);
 ok(/Skills: SQL/.test(R.profileText({ experience: [], education: [], skills: ['SQL'] })));
@@ -67,6 +77,24 @@ eq([rs.personal.city, rs.personal.province, rs.links.linkedin, rs.links.website]
 eq(rs.education, [{ school: 'Memorial University of Newfoundland', degree: 'Master of Science', field: 'Computer Science', start: '2025-01', end: '2026-12', gpa: '4.0' }]);
 eq(rs.experience.map((e) => [e.title, e.company, e.start, e.end]), [['Software Developer (Co-op)', 'Enaimco', '2026-01', '2026-08'], ['Data Analyst', 'Sun Life Global Solutions', '2024-07', '2024-11']]);
 ok(rs.experience[0].description.endsWith('under 5 minutes.'), 'wrapped bullet joined'); eq(rs.skills, ['Java', 'Python', 'SQL']);
+
+// Degree line then "School | place | GPA"; a company line over 70 characters; LinkedIn shown as "in/name".
+const rs2 = RS.parse(`ASHA RAO
+Ontario, Canada | asha.rao@example.com | in/asha-rao07 | github.com/asharao
+WORK EXPERIENCE
+Technical Team Lead (Part-Time Internship) | Sep 2026 - Dec 2026
+Northwind Ethical Intelligence (early-stage startup) | St. John's, NL, Canada
+• Architected a secure platform.
+EDUCATION
+Master's in Computer Science | Jan 2025 - Dec 2026
+Memorial University of Newfoundland | St. John's, NL, Canada | GPA: 4.0 | Academic Excellence Award
+Bachelor of Engineering (Honours) in Computer Science and Engineering (AI & ML) | Sep 2020 - Jun 2024
+Chandigarh University | Punjab, India | CGPA: 9.01/10 | University Gold Medalist`.split('\n')).draft;
+eq(rs2.links.linkedin, 'https://linkedin.com/in/asha-rao07');
+eq(rs2.experience.map((e) => [e.title, e.company, e.description]), [['Technical Team Lead (Part-Time Internship)', 'Northwind Ethical Intelligence (early-stage startup)', 'Architected a secure platform.']]);
+eq(rs2.education.map((e) => [e.school, e.degree, e.field, e.start, e.gpa]), [
+  ['Memorial University of Newfoundland', "Master's", 'Computer Science', '2025-01', '4.0'],
+  ['Chandigarh University', 'Bachelor of Engineering', 'Computer Science and Engineering (AI & ML)', '2020-09', '9.01/10']]);
 
 // ---- validation rules (Zod) ----
 require('../lib/zod.js');
@@ -106,6 +134,7 @@ let dbg = null;
   const rep = await page.evaluate(async (d) => { const r = await window.__fillup.run(d); window.__fillupPanel.show(r); return r; }, { profile, resume });
   const val = (id) => page.$eval('#' + id, (e) => (e.tagName === 'SELECT' ? e.options[e.selectedIndex].text : e.value));
   const item = (re) => rep.items.find((i) => re.test(i.label));
+  eq(rep.items.filter((i) => /^Hidden behind/.test(i.detail)).map((i) => i.label), [], 'nothing on the practice form counts as hidden');
   eq(await val('fn'), 'Asha'); eq(await page.$eval('[name=lastName]', (e) => e.value), 'Rao');
   eq(await val('em'), 'asha@example.com'); eq(await val('ph'), '7095550100', 'phone reformatted after the form rejected it'); ok(/reformatted/.test(item(/Phone number/).detail));
   eq(await page.textContent('#pt'), 'Newfoundland and Labrador'); eq(await page.$eval('#pt-list', (e) => e.hidden), true);
@@ -137,6 +166,10 @@ let dbg = null;
   eq(rep.already, 2);
   ok(/1 more job saved\. Click "\+ Add another job"/.test(rep.items.find((i) => i.kind === 'hint').detail), 'add-another hint');
   eq(item(/Role Description/).long, true);
+  // questions the rules did not recognise carry a flag for the AI pass, and nothing else does
+  const unknownQs = rep.items.filter((i) => i.unknown).map((i) => i.label);
+  eq([unknownQs.includes('Favourite programming language'), item(/without sponsorship/).unknown], [true, undefined]);
+  eq(unknownQs, rep.items.filter((i) => i.detail === 'Fillup does not know this question yet').map((i) => i.label));
   eq([item(/^First Name/).cat, item(/^Phone number/).cat, item(/School or University/).cat, item(/^Job Title/).cat, item(/legally entitled/).cat, item(/^Gender$/).cat, item(/Project link/).cat, item(/Resume\/CV/).cat],
     ['About you', 'Contact and address', 'Education', 'Work experience', 'Application questions', 'Voluntary disclosures', 'Links', 'Documents']);
   await page.screenshot({ path: path.join(root, 'test/shot-form.png') });
@@ -167,21 +200,164 @@ let dbg = null;
   await page.fill('#fav', '');
   await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq(await val('fav'), 'Python');
+  // a job entry that already has a value still uses up job 1, so entry 2 gets job 2
+  await page.setContent('<section id="experience"><h2>Work experience</h2><label>Job title <input id="t1" value="Co-op Analyst"></label><label>Company <input id="c1"></label><label>Job title <input id="t2"></label><label>Company <input id="c2"></label></section>');
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq([await val('c1'), await val('t2'), await val('c2')], ['Acme', 'Tutor', 'Memorial University']);
+  // "include country code" in the phone label keeps the +1; only a separate code field drops it
+  await page.setContent('<label>Phone (include country code) <input id="p1" type="tel"></label>');
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await val('p1'), '+1 (709) 555-0100');
+  await page.setContent('<label>Country code <select id="cc"><option></option><option>+1</option></select></label><label>Phone <input id="p2"></label>');
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await val('p2'), '(709) 555-0100');
+  // a dropdown that opens on mousedown, as react-select and MUI do
+  await page.setContent(`<span id="gl">Gender</span><div id="g" role="combobox" aria-haspopup="listbox" aria-labelledby="gl" tabindex="0">Select...</div>
+    <ul role="listbox" id="gx" hidden><li role="option">Male</li><li role="option">Female</li></ul>
+    <script>const g = document.getElementById('g'), x = document.getElementById('gx');
+      g.addEventListener('mousedown', () => { x.hidden = false; });
+      x.addEventListener('click', (e) => { g.textContent = e.target.textContent; x.hidden = true; });</script>`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await page.textContent('#g'), 'Female');
+  // with no link between a dropdown and its list, only a list that opened counts, not one already on screen
+  await page.setContent(`<ul role="listbox"><li role="option" onclick="window.__wrong = 1">Female</li></ul>
+    <span id="gl">Gender</span><div id="gd" role="combobox" aria-labelledby="gl" tabindex="0" onclick="gdx.hidden = false">Select...</div>
+    <ul role="listbox" id="gdx" hidden onclick="gd.textContent = event.target.textContent; gdx.hidden = true"><li role="option">Male</li><li role="option">Female</li></ul>`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq([await page.textContent('#gd'), await page.evaluate(() => window.__wrong)], ['Female', undefined]);
+  // a search box that lists matches as you type: the matching item is picked, not just typed
+  await page.setContent(`<label for="cy">City</label><input id="cy" role="combobox" aria-controls="cyl" aria-autocomplete="list">
+    <ul role="listbox" id="cyl" hidden></ul>
+    <script>const c = document.getElementById('cy'), l = document.getElementById('cyl');
+      c.addEventListener('input', () => {
+        l.replaceChildren(...["St. John's, NL", 'Toronto, ON'].filter((t) => t.toLowerCase().startsWith(c.value.toLowerCase().slice(0, 3)))
+          .map((t) => Object.assign(document.createElement('li'), { textContent: t })));
+        l.querySelectorAll('li').forEach((li) => li.setAttribute('role', 'option'));
+        l.hidden = !c.value;
+      });
+      l.addEventListener('click', (e) => { c.value = e.target.textContent; l.hidden = true; });</script>`);
+  const cyRep = await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq([await val('cy'), cyRep.items[0].detail], ["St. John's, NL", "St. John's, NL"]);
+  // a search box whose list never opens keeps what was typed: Escape would clear it, as react-select does
+  await page.setContent(`<label for="cy">City</label><input id="cy" role="combobox" aria-autocomplete="list" onkeydown="if (event.key === 'Escape') this.value = ''">`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await val('cy'), "St. John's");
+  // fields inside an open shadow root are filled; a page without chrome.dom cannot reach closed ones
+  await page.setContent(`<div id="sho"></div><div id="shc"></div>
+    <script>sho.attachShadow({ mode: 'open' }).innerHTML = '<label>Email <input id="se"></label>';
+      window.__closed = shc.attachShadow({ mode: 'closed' }); window.__closed.innerHTML = '<label>Email <input id="ce"></label>';</script>`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await page.evaluate(() => [sho.shadowRoot.getElementById('se').value, window.__closed.getElementById('ce').value]), ['asha@example.com', '']);
+  // a long form of unlabelled radio groups still fills quickly (this took about 7 s before)
+  await page.setContent('<form>' + Array.from({ length: 1000 }, (_, i) => `<div><div><label><input type="radio" name="q${i}" value="Yes">Yes</label><label><input type="radio" name="q${i}" value="No">No</label></div></div>`).join('') + '</form>');
+  // count the work, not the time, so a busy machine cannot fail it: each label candidate checked is one call
+  const checks = await page.evaluate(async (d) => {
+    const cdp = Node.prototype.compareDocumentPosition;
+    let n = 0;
+    Node.prototype.compareDocumentPosition = function (o) { n++; return cdp.call(this, o); };
+    try { await window.__fillup.run(d); } finally { Node.prototype.compareDocumentPosition = cdp; }
+    return n;
+  }, { profile, resume });
+  ok(checks < 100000, `1000 radio groups checked ${checks} label candidates`);
+
+  // the test application's "Add another" buttons add an empty entry, and a fill puts the next saved one in it
+  const ap = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+  await ap.goto('file://' + path.join(root, 'practice/index.html'));
+  await ap.click('#addjob'); await ap.click('#addschool');
+  for (const f of ['content/rules.js', 'content/filler.js']) await ap.addScriptTag({ path: path.join(root, f) });
+  const two = Object.assign({}, profile, { education: profile.education.concat({ school: 'Ryerson University', degree: "Master's", field: 'Data Science', start: '2026-09' }) });
+  await ap.evaluate(async (d) => window.__fillup.run(d), { profile: two, resume });
+  const av = (id) => ap.$eval('#' + id, (e) => (e.tagName === 'SELECT' ? e.options[e.selectedIndex].text : e.value));
+  eq([await av('jt-2'), await av('jc-2'), await av('s1-2'), await av('d1-2')], ['Tutor', 'Memorial University', 'Ryerson University', "Master's Degree"], 'second job and school filled');
+  await ap.close();
+
+  // a form in a frame from another site: the panel links to it
+  const fp = await browser.newPage();
+  await fp.route('https://jobs.example.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<label>Email <input></label>' }));
+  await fp.setContent('<h1>Apply</h1><iframe src="https://jobs.example.com/apply?id=7" style="width:700px;height:500px"></iframe>');
+  for (const f of ['content/rules.js', 'content/filler.js', 'content/panel.js']) await fp.addScriptTag({ path: path.join(root, f) });
+  const inFrame = await fp.evaluate(async (d) => {
+    const r = await window.__fillup.run(d);
+    const a0 = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) { return (window.__shadow = a0.call(this, o)); };   // to read the closed panel
+    window.__fillupPanel.show(r);
+    const a = window.__shadow.querySelector('.next a');
+    const sh = window.__shadow;
+    return [r.frame, sh.querySelector('.lead').textContent, a.textContent, a.href, a.target, a.rel,
+      sh.querySelector('.tabs').getClientRects().length, sh.querySelector('.act').disabled];
+  }, { profile, resume });
+  eq(inFrame, ['https://jobs.example.com/apply?id=7', 'The form is in a frame from https://jobs.example.com', 'Open the form directly',
+    'https://jobs.example.com/apply?id=7', '_blank', 'noopener noreferrer', 0, true], 'with nothing filled, no empty tabs and no Undo');
+  await fp.close();
+
+  // the panel works from the keyboard: it takes focus, tabs move with the arrows, focus survives a redraw, Escape closes it
+  const kp = await browser.newPage();
+  await kp.setContent('<button id="before">Apply</button>');
+  await kp.addScriptTag({ path: path.join(root, 'content/panel.js') });
+  await kp.evaluate(() => {
+    window.chrome = { runtime: { id: 'x', sendMessage: (m, cb) => cb && cb({ ok: true }) } };
+    document.getElementById('before').focus();
+    const a0 = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (o) { return (window.__shadow = a0.call(this, o)); };
+    const it = (fid, status, label) => ({ fid, frameId: 0, status, label, detail: 'x', cat: 'About you' });
+    window.__fillupPanel.show({ items: [it(1, 'check', 'Email'), it(2, 'check', 'Phone'), it(3, 'none', 'Salary'), it(4, 'filled', 'Name')], already: 0 });
+  });
+  const focused = () => kp.evaluate(() => { const a = window.__shadow.activeElement; return a ? a.className + (a.id ? '#' + a.id : '') : null; });
+  eq(await focused(), 'lead', 'the panel takes focus when it opens');
+  await kp.evaluate(() => window.__shadow.getElementById('tab-check').focus());
+  await kp.keyboard.press('ArrowRight');
+  eq(await focused(), 'tab#tab-none');
+  eq(await kp.evaluate(() => [...window.__shadow.querySelectorAll('[role=tab]')].map((t) => [t.getAttribute('aria-selected'), t.tabIndex, t.getAttribute('aria-controls')])),
+    [['false', -1, 'pane'], ['true', 0, 'pane'], ['false', -1, 'pane']]);
+  await kp.keyboard.press('ArrowLeft');
+  await kp.keyboard.press('Tab');
+  await kp.keyboard.press('Tab');
+  eq(await focused(), 'ok', 'Tab goes from the tabs into the list');
+  eq(await kp.evaluate(() => { const c = getComputedStyle(window.__shadow.activeElement); return [c.outlineStyle, c.outlineWidth, c.outlineColor]; }),
+    ['solid', '2px', 'rgb(31, 55, 166)'], 'a clear focus ring in ink');
+  await kp.keyboard.press('Enter');
+  eq(await kp.evaluate(() => window.__shadow.activeElement.dataset.k), 'ok:0:2', 'after "Right", focus moves to the next row\'s "Right", not off the panel');
+  eq(await kp.evaluate(() => window.__shadow.getElementById('tab-check').textContent), '1to check');
+  await kp.keyboard.press('Escape');
+  eq(await kp.evaluate(() => [!!document.querySelector('div[data-fillup-panel]'), document.activeElement.id]), [false, 'before'], 'Escape closes it and focus goes back');
+  // the meter, swatches and "Right" meet AA contrast in both themes
+  for (const theme of ['light', 'dark']) {
+    const c = await kp.evaluate((theme) => {
+      const it = (fid, status) => ({ fid, frameId: 0, status, label: 'Q', detail: 'x' });
+      window.__fillupPanel.show({ items: [it(1, 'check'), it(2, 'none'), it(3, 'filled')], already: 0, theme });
+      const sh = window.__shadow, bg = (e) => getComputedStyle(e).backgroundColor;
+      return { box: bg(sh.querySelector('.box')), track: bg(sh.querySelector('.meter')), tint: bg(sh.querySelector('.tabs')),
+        parts: [...sh.querySelectorAll('.meter i, .sw')].map(bg).filter((x) => x !== 'rgba(0, 0, 0, 0)'), ok: getComputedStyle(sh.querySelector('.ok')).color };
+    }, theme);
+    for (const p of c.parts) ok(Math.min(contrast(p, c.box), contrast(p, c.track), contrast(p, c.tint)) >= 3, `${theme}: ${p} has 3:1 against the panel`);
+    ok(contrast(c.ok, c.box) >= 4.5, `${theme}: "Right" text has 4.5:1`);
+  }
+  // a footer button's tip is its tooltip, and the buttons fit on one line
+  eq(await kp.evaluate(() => new Set([...window.__shadow.querySelectorAll('footer .act')].map((b) => b.getBoundingClientRect().top)).size), 1, 'the footer buttons fit on one line');
+  // even with a much wider font (Linux and Windows fall back to wider ones), nothing wraps or spills out
+  eq(await kp.evaluate(() => {
+    const f = window.__shadow.querySelector('footer'); f.style.fontFamily = 'monospace'; f.style.letterSpacing = '1px';
+    const r = [new Set([...f.querySelectorAll('.act')].map((b) => b.getBoundingClientRect().top)).size, f.scrollWidth <= f.clientWidth];
+    f.style.fontFamily = f.style.letterSpacing = ''; return r;
+  }), [1, true], 'the footer holds with a wide font');
+  ok(await kp.evaluate(() => window.__shadow.querySelector('.act').title.length > 10), 'the tip is the button\'s title');
+  await kp.close();
 
   // ---- vault and profile page ----
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
-  await ctx.addInitScript(() => {
+  const mockChrome = () => {
     const area = (store) => {
       const get = () => JSON.parse(store.getItem('s') || '{}');
       return {
         get: async (k) => ({ [k]: get()[k] }),
         set: async (o) => store.setItem('s', JSON.stringify(Object.assign(get(), o))),
-        remove: async (k) => { const s = get(); delete s[k]; store.setItem('s', JSON.stringify(s)); },
+        remove: async (k) => { const s = get(); [].concat(k).forEach((x) => delete s[x]); store.setItem('s', JSON.stringify(s)); },
       };
     };
     const keyed = (name) => ({ getItem: () => localStorage.getItem(name), setItem: (k, v) => localStorage.setItem(name, v), clear: () => localStorage.removeItem(name) });
     window.chrome = { storage: { session: area(keyed('mock-session')), local: area(keyed('mock-local')) } };
-  });
+  };
+  await ctx.addInitScript(mockChrome);
   const op = await ctx.newPage();
   dbg = op;
   op.on('request', (r) => { if (!r.url().startsWith('file:')) requests.push(r.url()); });
@@ -193,14 +369,34 @@ let dbg = null;
   ok((await op.textContent('#gate-error')).includes('do not match'));
   await op.fill('#pass2', 'correct horse'); await op.click('#gate-go');
   await op.waitForSelector('#start:not([hidden])');   // a new, empty profile offers the resume start
+  eq(await op.evaluate(() => document.getElementById(document.getElementById('stay').getAttribute('aria-describedby')).textContent.includes('Anyone who can use this computer')), true, 'the risk of staying unlocked is shown and tied to the box');
+  eq(await op.getAttribute('#start-msg', 'class'), 'hint');
+  await op.setInputFiles('#start-file', { name: 'cv.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a docx') });
+  await op.waitForFunction(() => document.getElementById('start-msg').className === 'error');
+  ok((await op.textContent('#start-msg')).length > 5, 'a resume that cannot be read shows an error');
   await op.click('#start-manual');
   await op.waitForSelector('#app:not([hidden])');
+  // a field's underline stands out from the sheet (3:1) in both themes
+  const still = await op.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });   // colours settle at once
+  for (const theme of ['light', 'dark']) {
+    const [line, sheet] = await op.evaluate(async (t) => {
+      await FillupTheme.set(t);
+      const i = document.querySelector('#sections input[type=text]');
+      return [getComputedStyle(i).borderBottomColor, getComputedStyle(i.closest('section')).backgroundColor];
+    }, theme);
+    ok(contrast(line, sheet) >= 3, `${theme}: field underline ${line} on ${sheet}`);
+  }
+  await op.evaluate(() => FillupTheme.set('system'));
+  await still.evaluate((e) => e.remove());
   const first = op.locator('section', { hasText: 'Personal details' }).locator('input').first();
   await first.fill('Asha');
   await op.locator('section', { hasText: 'Common questions' }).locator('select').first().selectOption('Yes');
   await op.locator('#s-resumes input[type=file]').nth(1).setInputFiles({ name: 'cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF test') });
   await op.waitForFunction(() => document.getElementById('saved').textContent.startsWith('Saved'));
   ok((await op.textContent('#sections')).includes('cv.pdf'));
+  await op.locator('#s-resumes input[type=file]').nth(1).setInputFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1048576 + 1) });
+  ok((await op.textContent('#s-resumes p[role=status]')).includes('over 10 MB'), 'a file too big is refused in the page, not with alert()');
+  ok(!(await op.getAttribute('#save', 'class')), 'Save is a secondary button: the page saves by itself');
   const raw = await op.evaluate(() => new Promise((res) => { const r = indexedDB.open('fillup'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').getAll(); g.onsuccess = () => res(JSON.stringify(g.result)); }; }));
   ok(!raw.includes('Asha') && !raw.includes('cv.pdf'), 'stored data must be encrypted');
   await op.reload(); await op.waitForSelector('#app:not([hidden])');
@@ -211,12 +407,19 @@ let dbg = null;
   ok((await op.locator('#s-personal .field-error').first().textContent()).includes('letters only'), 'name error shown');
   await op.waitForFunction(() => document.getElementById('saved').textContent.includes('marked in red'));
   eq((await op.evaluate(() => Vault.getProfile())).personal.firstName, 'Asha');
+  // a stored profile missing whole sections still opens: getProfile fills in the blanks
+  const full = await op.evaluate(async () => { const p = await Vault.getProfile(); await Vault.saveProfile({ started: true, personal: p.personal }); return p; });
+  await op.reload(); await op.waitForSelector('#app:not([hidden])');
+  eq(await first.inputValue(), 'Asha');
+  await op.evaluate((p) => Vault.saveProfile(p), full);
+  await op.reload(); await op.waitForSelector('#app:not([hidden])');
   await first.fill('Asha');
   await first.blur();
   await op.waitForFunction(() => /^Saved \d/.test(document.getElementById('saved').textContent));
   await op.screenshot({ path: path.join(root, 'test/shot-options.png') });
   await op.click('#lock'); await op.waitForSelector('#gate:not([hidden])');
   eq(await op.textContent('#gate-title'), 'Unlock Fillup');
+  eq(await op.isHidden('#pass-hint'), true, 'no empty strength-hint gap when unlocking');
   await op.fill('#pass1', 'wrong pass'); await op.click('#gate-go');
   await op.waitForFunction(() => document.getElementById('gate-error').textContent.includes('not right'));
   await op.fill('#pass1', 'correct horse'); await op.click('#gate-go');
@@ -228,32 +431,164 @@ let dbg = null;
     const changed = await Vault.changePassphrase('correct horse', 'new passphrase 1');
     const after = (await Vault.getProfile()).personal.firstName;
     const res = await Vault.getResume((await Vault.getProfile()).defaultResumeId);
-    await Vault.importBackup(backup);
+    // a wrong passphrase or a changed record leaves the current vault as it is
+    const wrong = await Vault.importBackup(backup, 'not the one').catch((e) => e.message);
+    const tampered = JSON.parse(JSON.stringify(backup));
+    const ct = tampered.records.profile.ct;
+    tampered.records.profile.ct = (ct[0] === 'A' ? 'B' : 'A') + ct.slice(1);
+    const bad = await Vault.importBackup(tampered, 'correct horse').catch((e) => e.message);
+    const untouched = (await Vault.status()).unlocked && (await Vault.getProfile()).personal.firstName;
+    await Vault.importBackup(backup, 'correct horse');
     const oldWorks = await Vault.unlock('correct horse');
-    return { changed, after, resName: res.name, oldWorks, restored: (await Vault.getProfile()).personal.firstName };
+    const p = await Vault.getProfile();
+    return { changed, after, resName: res.name, wrong, bad, untouched, oldWorks, restored: p.personal.firstName, resume: (await Vault.getResume(p.defaultResumeId)).name };
   });
-  eq(round, { changed: true, after: 'Asha', resName: 'cv.pdf', oldWorks: true, restored: 'Asha' });
+  eq(round, { changed: true, after: 'Asha', resName: 'cv.pdf', wrong: 'That passphrase does not open this backup.',
+    bad: 'This backup is damaged or has been changed.', untouched: 'Asha', oldWorks: true, restored: 'Asha', resume: 'cv.pdf' });
+  // a restored profile keeps only the details Fillup knows: unknown keys and malformed resume entries are dropped
+  eq(await op.evaluate(async () => {
+    const p = await Vault.getProfile();
+    await Vault.saveProfile(Object.assign({}, p, { evil: 1, resumes: [...p.resumes, { id: 5, name: 'bad' }, 'x'] }));
+    const b = await Vault.exportBackup();
+    await Vault.importBackup(b, 'correct horse');
+    await Vault.unlock('correct horse');
+    const q = await Vault.getProfile();
+    return ['evil' in q, q.resumes, q.defaultResumeId === p.defaultResumeId, q.started];
+  }), [false, [{ id: (await op.evaluate(async () => (await Vault.getProfile()).defaultResumeId)), name: 'cv.pdf', size: 9 }], true, true]);
   // "don't ask again": the vault stays open after the session key is gone, until it is locked
+  // The kept key is a non-extractable CryptoKey in IndexedDB, never raw bytes in local storage.
   const stay = await op.evaluate(async () => {
+    const stayKey = () => new Promise((res) => { const r = indexedDB.open('fillup'); r.onsuccess = () => { const g = r.result.transaction('keys').objectStore('keys').get('stay'); g.onsuccess = () => { r.result.close(); res(g.result); }; }; });
+    const rawLocal = () => 'fillupKey' in JSON.parse(localStorage.getItem('mock-local') || '{}');
     await Vault.setStayUnlocked(true);
+    const local = rawLocal();
+    const extractable = (await stayKey()).extractable;
     localStorage.removeItem('mock-session');
     const kept = (await Vault.status()).unlocked;
+    const name = (await Vault.getProfile()).personal.firstName;
+    // an older version's raw key in local storage moves into IndexedDB and keeps working
+    await Vault.unlock('correct horse');
+    const { fillupKey } = await chrome.storage.session.get('fillupKey');
+    await Vault.lock();
+    await chrome.storage.local.set({ fillupKey });
+    const migrated = (await Vault.status()).unlocked && (await Vault.getProfile()).personal.firstName;
+    const movedOut = !rawLocal() && (await stayKey()).extractable === false;
+    await Vault.lock();
+    const lockedGone = !(await stayKey()) && !(await Vault.status()).unlocked;
+    await Vault.unlock('correct horse');
     await Vault.setStayUnlocked(false);
     localStorage.removeItem('mock-session');
-    const asks = !(await Vault.status()).unlocked;
-    return { kept, asks };
+    const asks = !(await Vault.status()).unlocked && !(await stayKey());
+    return { local, extractable, kept, name, migrated, movedOut, lockedGone, asks };
   });
-  eq(stay, { kept: true, asks: true });
+  eq(stay, { local: false, extractable: false, kept: true, name: 'Asha', migrated: 'Asha', movedOut: true, lockedGone: true, asks: true });
   const auto = await op.evaluate(async () => {
     await Vault.unlock('correct horse');
     await Vault.setAutoLock(15);
     const fresh = (await Vault.status()).unlocked;
-    await chrome.storage.session.set({ fillupLastUse: Date.now() - 16 * 60000 });
+    await chrome.storage.local.set({ fillupLastUse: Date.now() - 16 * 60000 });
     const after = (await Vault.status()).unlocked;
+    // with "stay unlocked", idle time still counts across a browser restart (session storage cleared)
+    await Vault.unlock('correct horse');
+    await Vault.setStayUnlocked(true);
+    localStorage.removeItem('mock-session');
+    const restarted = (await Vault.status()).unlocked;
+    await chrome.storage.local.set({ fillupLastUse: Date.now() - 16 * 60000 });
+    localStorage.removeItem('mock-session');
+    const idleRestart = (await Vault.status()).unlocked;
+    await Vault.setStayUnlocked(false);
     await Vault.setAutoLock(0);
-    return { fresh, after };
+    return { fresh, after, restarted, idleRestart };
   });
-  eq(auto, { fresh: true, after: false });
+  eq(auto, { fresh: true, after: false, restarted: true, idleRestart: false });
+
+  // restoring from the profile page asks for the backup's passphrase on the page itself
+  await op.reload(); await op.waitForSelector('#gate:not([hidden])');
+  await op.fill('#pass1', 'correct horse'); await op.click('#gate-go');
+  await op.waitForSelector('#app:not([hidden])');
+  const backupFile = await op.evaluate(async () => JSON.stringify(await Vault.exportBackup()));
+  op.once('dialog', (d) => d.accept());
+  await op.locator('#s-backup input[type=file]').first().setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backupFile) });
+  await op.fill('form.restore input[type=password]', 'wrong pass');
+  await op.click('form.restore button[type=submit]');
+  await op.waitForFunction(() => document.querySelector('form.restore .error').textContent.includes('does not open'));
+  ok(!(await op.locator('#app').isHidden()), 'a wrong backup passphrase changes nothing');
+  await op.fill('form.restore input[type=password]', 'correct horse');
+  await op.click('form.restore button[type=submit]');
+  await op.waitForSelector('#gate:not([hidden])');
+  await op.fill('#pass1', 'correct horse'); await op.click('#gate-go');
+  await op.waitForSelector('#app:not([hidden])');
+  eq(await first.inputValue(), 'Asha');
+
+  // Resumes: over 10 MB is refused, and a .docx that unpacks to far more than it weighs stops early.
+  const zlib = require('zlib');
+  const bomb = (() => {
+    const name = Buffer.from('word/document.xml'), data = zlib.deflateRawSync(Buffer.alloc(50 * 1048576, 'a'));
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(data.length, 20); central.writeUInt32LE(50 * 1048576, 24); central.writeUInt16LE(name.length, 28);
+    const cdStart = 30 + name.length + data.length;
+    const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(cdStart, 16);
+    return [...Buffer.concat([local, name, data, central, name, end])];
+  })();
+  eq(await op.evaluate(async (bytes) => {
+    const read = (f) => FillupResume.readFile(f).then(() => 'read', (e) => e.message);
+    return [await read(new File([new Uint8Array(bytes)], 'bomb.docx')), await read(new File([new Uint8Array(10 * 1048576 + 1)], 'big.docx'))];
+  }, bomb), ['This .docx holds too much text to read. Save it as PDF and try again.', 'That file is over 10 MB. Please choose a smaller one.']);
+
+  // A vault saved by an older version (database version 1, key in local storage) still opens.
+  const oldCtx = await browser.newContext();
+  await oldCtx.addInitScript(mockChrome);
+  const old = await oldCtx.newPage();
+  await old.goto('file://' + path.join(root, 'practice/index.html'));
+  await old.addScriptTag({ path: path.join(root, 'lib/vault.js') });
+  const upgraded = await old.evaluate(async ({ records, fillupKey }) => {
+    await new Promise((res) => {
+      const r = indexedDB.open('fillup', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); for (const [k, v] of Object.entries(records)) t.objectStore('kv').put(v, k); t.oncomplete = () => { r.result.close(); res(); }; };
+    });
+    await chrome.storage.local.set({ fillupStay: true, fillupKey });
+    return (await Vault.status()).unlocked && (await Vault.getProfile()).personal.firstName;
+  }, await op.evaluate(async () => ({ records: (await Vault.exportBackup()).records, fillupKey: (await chrome.storage.session.get('fillupKey')).fillupKey })));
+  eq(upgraded, 'Asha');
+
+  // "Delete everything" from the unlock screen (a forgotten passphrase) starts setup again
+  const tipFor = async (value) => {
+    const box = op.locator('#s-links input[type=url]').first();
+    await box.fill(value); await box.scrollIntoViewIfNeeded(); await op.evaluate(() => new Promise(requestAnimationFrame));
+    await box.hover();
+    return op.evaluate(() => { const t = document.querySelector('.tip'); return t.hidden ? null : t.textContent; });
+  };
+  eq(await tipFor('https://linkedin.com/in/someone-with-a-very-long-profile-address-that-cannot-fit'), 'https://linkedin.com/in/someone-with-a-very-long-profile-address-that-cannot-fit', 'a cut-off value shows in full on hover');
+  await op.mouse.move(0, 0);
+  eq(await tipFor('https://linkedin.com/in/a'), null, 'no tooltip when the value fits');
+  await op.locator('#s-links input[type=url]').first().fill('');
+  ok(await op.locator('#erase').isHidden(), 'Delete everything waits in the settings menu');
+  await op.click('#settings');
+  eq([await op.getAttribute('#settings', 'aria-expanded'), await op.evaluate(() => document.activeElement.id)], ['true', 'erase'], 'menu opens with focus on its item');
+  await op.keyboard.press('Escape');
+  eq([await op.locator('#erase').isHidden(), await op.evaluate(() => document.activeElement.id)], [true, 'settings'], 'Escape closes the menu');
+  eq(await op.evaluate(() => { const r = document.querySelector('.rail'); return getComputedStyle(r).overflowY; }), 'auto', 'the left column scrolls on short windows');
+  await op.evaluate(() => Vault.lock()); await op.reload(); await op.waitForSelector('#gate:not([hidden])');
+  ok(await op.locator('#settings').isHidden(), 'no settings menu while locked');
+  ok(!(await op.locator('#gate-forgot').isHidden()), 'forgot-passphrase link on the unlock screen');
+  op.once('dialog', (d) => d.dismiss()); await op.click('#gate-erase');
+  eq((await op.evaluate(() => Vault.status())).exists, true, 'cancelling keeps everything');
+  op.once('dialog', (d) => d.accept()); await op.click('#gate-erase');
+  await op.waitForFunction(() => document.getElementById('gate-title').textContent === 'Welcome to Fillup');
+  eq(await op.evaluate(async () => [(await Vault.status()).exists, !!(await chrome.storage.local.get('fillupStay')).fillupStay]), [false, false], 'vault erased');
+  ok(await op.locator('#gate-forgot').isHidden(), 'no erase link while creating');
+  await op.fill('#pass1', 'correct horse'); await op.fill('#pass2', 'correct horse'); await op.click('#gate-go');
+  await op.waitForSelector('#start:not([hidden])');
+  ok(!(await op.locator('#start-manual').isHidden()), 'setup can skip the resume');
+  await op.click('#start-manual'); await op.waitForSelector('#app:not([hidden])');
+  eq(await first.inputValue(), '', 'the new profile starts empty');
+  await op.click('#settings'); op.once('dialog', (d) => d.accept()); await op.click('#erase');
+  await op.waitForFunction(() => document.getElementById('gate-title').textContent === 'Welcome to Fillup');
+  eq((await op.evaluate(() => Vault.status())).exists, false, 'the settings menu erases too');
+  await oldCtx.close();
 
   eq(requests, [], 'no network requests');
   await browser.close();

@@ -2,7 +2,9 @@
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  const ICONS = { trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'] };
+  const ICONS = {
+    gear: ['M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6', 'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14', 'M12 3v2', 'M12 19v2', 'M3 12h2', 'M19 12h2', 'M5.6 5.6l1.4 1.4', 'M17 17l1.4 1.4', 'M5.6 18.4l1.4-1.4', 'M17 7l1.4-1.4'],
+    trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'] };
   function icon(name) {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -93,6 +95,7 @@
   }
 
   let profile = null;
+  let knownAnswers = new Set();   // saved answers (by question) this page has loaded or saved
   let saveTimer = null;
 
   // ---------- vault gate ----------
@@ -124,11 +127,49 @@
     $('pass2-wrap').hidden = !create;
     $('pass2').required = create;
     $('gate-restore').hidden = !create;
+    $('gate-forgot').hidden = create;
     $('gate-go').textContent = create ? 'Continue' : 'Unlock';
     $('pass-hint').textContent = '';
+    $('pass-hint').hidden = !create;
     Vault.stayUnlocked().then((on) => { $('stay').checked = on; });
     $('pass1').focus();
   }
+
+  // Starting over: the details can't be recovered without the passphrase, so this
+  // is also the way out when it is forgotten.
+  async function eraseAll() {
+    if (!confirm('Delete your profile, resumes and saved answers from this browser and start again? This cannot be undone. A backup file you exported can still be restored.')) return;
+    clearTimeout(saveTimer);
+    await Vault.erase();
+    location.reload();
+  }
+  $('gate-erase').addEventListener('click', eraseAll);
+  $('erase').addEventListener('click', eraseAll);
+
+  // A value too long for its box shows in full on hover, straight away (a native
+  // title tooltip waits about a second).
+  const tip = h('div', { class: 'tip', 'aria-hidden': 'true', hidden: true });
+  document.body.append(tip);
+  $('app').addEventListener('mouseover', (e) => {
+    const el = e.target;
+    tip.hidden = true;
+    if (!el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file])') || !el.value || el.scrollWidth <= el.clientWidth) return;
+    const r = el.getBoundingClientRect();
+    tip.textContent = el.value;
+    tip.hidden = false;
+    tip.style.left = Math.max(4, Math.min(r.left, innerWidth - tip.offsetWidth - 4)) + 'px';
+    // Below the field, or above it when there is no room left at the bottom of the window.
+    tip.style.top = (r.bottom + 4 + tip.offsetHeight > innerHeight ? r.top - 4 - tip.offsetHeight : r.bottom + 4) + 'px';
+  });
+  for (const ev of ['mouseout', 'input', 'scroll']) addEventListener(ev, () => { tip.hidden = true; }, true);
+
+  // Settings menu at the top right: opens on click, closes on Escape or a click elsewhere.
+  const menuBtn = $('settings'), menu = $('settings-menu');
+  menuBtn.append(icon('gear'));
+  const openMenu = (on) => { menu.hidden = !on; menuBtn.setAttribute('aria-expanded', String(on)); };
+  menuBtn.addEventListener('click', () => { openMenu(menu.hidden); if (!menu.hidden) menu.querySelector('button').focus(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) openMenu(false); });
+  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { openMenu(false); menuBtn.focus(); } });
 
   $('gate-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -153,7 +194,7 @@
       $('pass1').type = $('pass2').type = 'password';
       await app();
     } catch (e) {
-      err.textContent = 'Something went wrong: ' + e.message;
+      err.textContent = 'Could not open Fillup: ' + e.message;
     } finally {
       $('gate-go').disabled = false;
     }
@@ -177,15 +218,37 @@
     $('pass1').type = $('pass2').type = ev.target.checked ? 'text' : 'password';
   });
 
-  async function restore(file) {
-    try {
-      await Vault.importBackup(JSON.parse(await file.text()));
-      location.reload();
-    } catch (e) {
-      alert('Could not restore: ' + e.message);
-    }
+  // A backup opens only with the passphrase it was made with, so ask for it
+  // below the button that chose the file. Nothing is replaced until it checks out.
+  function restore(file, anchor) {
+    const pass = h('input', { type: 'password', autocomplete: 'off', required: true });
+    const err = h('p', { class: 'error', role: 'alert' });
+    const go = h('button', { type: 'submit', class: 'primary', text: 'Restore' });
+    const box = h('form', { class: 'restore' },
+      h('label', {}, `Passphrase of the backup ${file.name}`, pass), err,
+      h('div', { class: 'actions' }, go, h('button', { type: 'button', text: 'Cancel', onclick: () => box.remove() })));
+    box.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      go.disabled = true;
+      err.textContent = '';
+      try {
+        await Vault.importBackup(JSON.parse(await file.text()), pass.value);
+        location.reload();
+      } catch (e) {
+        err.textContent = 'Could not restore: ' + (e instanceof SyntaxError ? 'that is not a Fillup backup file.' : e.message);
+      } finally {
+        go.disabled = false;
+      }
+    });
+    document.querySelectorAll('form.restore').forEach((f) => f.remove());
+    anchor.after(box);
+    pass.focus();
   }
-  $('gate-import').addEventListener('change', (ev) => ev.target.files[0] && restore(ev.target.files[0]));
+  $('gate-import').addEventListener('change', (ev) => {
+    const f = ev.target.files[0];
+    ev.target.value = '';
+    if (f) restore(f, $('gate-restore'));
+  });
 
   // ---------- saving ----------
 
@@ -201,7 +264,11 @@
     clearTimeout(saveTimer);
     saveTimer = null;
     try {
+      // Answers saved from a form since this page loaded are kept; ones removed here stay removed.
+      const have = new Set(profile.custom.map((c) => c.q));
+      for (const c of (await Vault.getProfile()).custom) if (!knownAnswers.has(c.q) && !have.has(c.q)) profile.custom.push(c);
       await Vault.saveProfile(profile);
+      knownAnswers = new Set(profile.custom.map((c) => c.q));
       drawNav();
       const when = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const left = [...bad].filter((c) => c.isConnected).length;
@@ -216,7 +283,8 @@
   // Reads a resume on this computer and merges what it finds into the profile:
   // blank fields are filled, and empty lists (schools, jobs, skills) are set.
   async function importResume(file) {
-    const parsed = FillupResume.parse(await FillupResume.readFile(file));
+    const read = await FillupResume.readFile(file);
+    const parsed = FillupResume.parse(read.lines, read.links);
     const cleaned = FillupSchema.cleanProfile(parsed.draft);
     const draft = cleaned.profile;
     const notes = parsed.notes.concat(cleaned.dropped.map((d) => 'Left out ' + d));
@@ -253,12 +321,14 @@
     ev.target.value = '';
     if (!f) return;
     const msg = $('start-msg');
+    msg.className = 'hint';
     msg.textContent = 'Reading your resume on this computer…';
     try {
       await importResume(f);
       msg.textContent = '';
       await app();
     } catch (e) {
+      msg.className = 'error';
       msg.textContent = e.message || 'That file could not be read.';
     }
   });
@@ -415,10 +485,12 @@
     };
 
     get.addEventListener('click', async () => {
+      const allowed = FillupAI.allow().catch(() => false);
       get.disabled = true;
       bar.hidden = false;
       detail.textContent = 'Starting the download…';
       try {
+        if (!(await allowed)) throw new Error('Chrome did not allow Fillup to start the AI page.');
         await (await ai()).load((p, text) => { bar.value = p || 0; detail.textContent = text || ''; });
         detail.textContent = 'Download finished.';
       } catch (e) {
@@ -479,6 +551,7 @@
       const source = profile.experience.map((e) => [e.title, e.company, e.description].filter(Boolean).join('\n'))
         .concat(profile.education.map((e) => [e.degree, e.field].filter(Boolean).join(' in '))).filter(Boolean).join('\n\n');
       if (source.length < 40) { msg.textContent = 'Add your experience first: the suggestions are drawn from it.'; return; }
+      const allowed = FillupAI.allow().catch(() => false);
       if (!aiState) await aiRefresh();
       if (!aiState.supported) { msg.textContent = aiState.reason; return; }
       // First use: the model is fetched once. This is Fillup's only download, so it asks first.
@@ -489,6 +562,7 @@
       msg.textContent = firstTime ? 'Downloading the AI model. This happens only once…'
         : 'Reading your experience on this computer. Loading the model can take a minute…';
       try {
+        if (!(await allowed)) throw new Error('Chrome did not allow Fillup to start the AI page.');
         const AIm = await ai();
         await AIm.load((p, text) => {
           msg.textContent = (firstTime ? `Downloading the AI model: ${Math.round((p || 0) * 100)}%. ` : 'Loading the model… ') + (text || '');
@@ -542,25 +616,26 @@
       }));
       if (!profile.resumes.length) body.append(h('p', { class: 'hint', text: 'No resume saved yet.' }));
     }
-    const pick = h('input', { type: 'file', accept: '.pdf,.doc,.docx,.rtf,.txt', hidden: true });
+    const readMsg = h('p', { class: 'hint', role: 'status' });
+    const pick = h('input', { type: 'file', accept: '.pdf,.doc,.docx,.rtf,.txt', class: 'file' });
     pick.addEventListener('change', async () => {
       const f = pick.files[0];
       pick.value = '';
       if (!f) return;
-      if (f.size > 10 * 1048576) { alert('That file is over 10 MB. Please choose a smaller one.'); return; }
+      if (f.size > 10 * 1048576) { readMsg.textContent = 'That file is over 10 MB. Choose a smaller one.'; return; }
+      readMsg.textContent = '';
       const id = await Vault.addResume(f.name, f.type, await f.arrayBuffer());
       profile.resumes.push({ id, name: f.name, size: f.size });
       if (!profile.defaultResumeId) profile.defaultResumeId = id;
       draw();
       await saveNow();
     });
-    const readMsg = h('p', { class: 'hint', role: 'status' });
-    const read = h('input', { type: 'file', accept: '.pdf,.docx,.txt', hidden: true });
+    const read = h('input', { type: 'file', accept: '.pdf,.docx,.txt', class: 'file' });
     read.addEventListener('change', async () => {
       const f = read.files[0];
       read.value = '';
       if (!f) return;
-      readMsg.textContent = 'Reading the resume on this computer…';
+      readMsg.textContent = 'Reading your resume on this computer…';
       try {
         await importResume(f);
         render();
@@ -602,14 +677,14 @@
 
   function backupSection() {
     const msg = h('p', { class: 'hint', role: 'status' });
-    const imp = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    const imp = h('input', { type: 'file', accept: '.json,application/json', class: 'file' });
     imp.addEventListener('change', () => {
       const f = imp.files[0];
       imp.value = '';
-      if (f && confirm('Restoring replaces everything saved in Fillup on this browser. Continue?')) restore(f);
+      if (f && confirm('Restoring replaces everything saved in Fillup on this browser. Continue?')) restore(f, imp.closest('.actions'));
     });
     // Plain (unencrypted) profile data, for loading details in bulk.
-    const plain = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    const plain = h('input', { type: 'file', accept: '.json,application/json', class: 'file' });
     plain.addEventListener('change', async () => {
       const f = plain.files[0];
       plain.value = '';
@@ -710,7 +785,7 @@
     const left = items.filter((i) => !i.done).length;
     const hide = h('button', { class: 'link-btn', type: 'button', text: 'Hide', onclick: async () => { await local.set({ fillupGuideHidden: true }); render(); } });
     return h('div', { class: 'guide' },
-      h('div', { class: 'guide-head' }, h('h2', { text: left ? 'Get started' : 'You are all set' }), h('span', { class: 'hint', text: left ? `${4 - left} of 4 done` : 'Happy applying!' }), hide),
+      h('div', { class: 'guide-head' }, h('h2', { text: left ? 'Get started' : 'You are all set' }), h('span', { class: 'hint', text: `${4 - left} of 4 done` }), hide),
       h('ol', {}, items.map((i) => h('li', { class: i.done ? 'done' : null },
         h('span', { class: 'tick', 'aria-hidden': 'true', text: i.done ? '✓' : '' }),
         h('b', { text: i.title }),
@@ -744,8 +819,7 @@
 
   async function app() {
     profile = await Vault.getProfile();
-    for (const k of ['personal', 'links', 'common']) profile[k] = profile[k] || {};
-    for (const k of ['education', 'experience', 'skills', 'custom', 'extraLinks', 'resumes']) profile[k] = profile[k] || [];
+    knownAnswers = new Set(profile.custom.map((c) => c.q));
     const empty = !profile.started && !Object.values(profile.personal).some(Boolean) && !profile.education.length && !profile.experience.length;
     if (empty) { startScreen(); return; }
     steps(null);
@@ -771,13 +845,21 @@
     location.reload();
   });
 
-  // Answers saved from a form arrive while this page is in the background.
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible' || saveTimer || $('app').hidden) return;
+  // Answers saved from a form arrive while this page is open. Show them, unless
+  // the person is mid-edit: reloading then would throw away what they typed.
+  async function reloadIfIdle() {
+    if (saveTimer || $('app').hidden) return;
     const a = document.activeElement;
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
-    try { await app(); } catch (e) { location.reload(); }
-  });
+    const y = scrollY;
+    try { await app(); scrollTo(0, y); } catch (e) { location.reload(); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reloadIfIdle(); });
+  if (globalThis.chrome && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((m, sender) => {
+      if (m && m.type === 'fillup-profile-changed' && sender.id === chrome.runtime.id) reloadIfIdle();
+    });
+  }
 
   FillupTheme.mount($('theme-slot'));
   if (globalThis.chrome && chrome.tabs) {

@@ -6,22 +6,23 @@
 
   const CSS = `
     :host { all: initial; }
+    [hidden] { display: none !important; }
     .box {
       --bg: #ffffff; --text: #1d212b; --muted: #5d6577; --rule: #c3cad9; --soft: #e3e7f0; --line: #eef0f6; --tint: #f3f5fb;
-      --ink: #1f37a6; --ink-soft: #e8ecfb; --on-ink: #ffffff; --warn: #8a5a00; --good: #1e8e5a; --save: #fff8d6; --err: #b93426;
+      --ink: #1f37a6; --ink-soft: #e8ecfb; --on-ink: #ffffff; --warn: #8a5a00; --good: #17744a; --check: #a87400; --save: #fff8d6; --err: #b93426;
       --shadow: rgba(18, 28, 84, .28); --head: #1f37a6;
       color-scheme: light;
     }
     .box.dark {
       --bg: #1a1e28; --text: #e6e9f1; --muted: #a3abbe; --rule: #3b4459; --soft: #2c3345; --line: #262c3a; --tint: #222838;
-      --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --save: #383218; --err: #ff8f80;
+      --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --check: #f2c200; --save: #383218; --err: #ff8f80;
       --shadow: rgba(0, 0, 0, .55); --head: #23338a;
       color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
       .box.system {
         --bg: #1a1e28; --text: #e6e9f1; --muted: #a3abbe; --rule: #3b4459; --soft: #2c3345; --line: #262c3a; --tint: #222838;
-        --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --save: #383218; --err: #ff8f80;
+        --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --check: #f2c200; --save: #383218; --err: #ff8f80;
         --shadow: rgba(0, 0, 0, .55); --head: #23338a;
         color-scheme: dark;
       }
@@ -30,20 +31,25 @@
       font: 13.5px/1.45 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
       border: 1px solid var(--head); border-radius: 10px; box-shadow: 0 10px 34px var(--shadow); overflow: hidden; }
     button { font: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     header { display: flex; align-items: center; gap: 2px; padding: 10px 8px 10px 16px; background: var(--head); color: #fff; }
     header b { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
     header b::after { content: ""; display: block; width: 34px; height: 4px; margin-top: 2px; background: #ffe66d; transform: rotate(-1.2deg); }
-    .mini { flex: 1; padding-left: 12px; font-size: 12.5px; font-weight: 600; opacity: 0; }
+    .mini { flex: 1; min-width: 0; padding-left: 12px; font-size: 12.5px; font-weight: 600; line-height: 1.3; opacity: 0; }
     .x { border: 0; background: none; font-size: 19px; line-height: 1; color: #fff; padding: 3px 9px; border-radius: 4px; }
-    .x:hover, .x:focus-visible { background: rgba(255, 255, 255, .18); outline: 0; }
+    .x:hover, .x:focus-visible { background: rgba(255, 255, 255, .18); }
+    .x:focus-visible { outline-color: #fff; outline-offset: -2px; }
     .min .body { display: none; }
     .min .mini { opacity: 1; }
 
     .body { display: flex; flex-direction: column; min-height: 0; }
     .lead { padding: 14px 16px 4px; font-size: 15px; font-weight: 650; }
+    .lead:focus { outline: 0; }
     .meter { display: flex; height: 8px; margin: 8px 16px 0; border-radius: 4px; overflow: hidden; background: var(--soft); }
-    .meter i { display: block; height: 100%; }
+    .meter i { display: block; box-sizing: border-box; height: 100%; }
+    .meter i:not(:last-child) { border-right: 2px solid var(--bg); }
     .next { padding: 8px 16px 12px; color: var(--muted); }
+    .next a { color: var(--ink); font-weight: 600; }
 
     .tabs { display: flex; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--tint); }
     .tab { flex: 1; padding: 9px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; }
@@ -60,11 +66,12 @@
     .row { display: flex; align-items: flex-start; border-top: 1px solid var(--line); }
     .row:first-of-type { border-top: 0; }
     .go { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 8px 6px 8px 16px; color: inherit; }
-    .go:hover, .go:focus-visible { background: var(--tint); outline: 0; }
+    .go:hover, .go:focus-visible { background: var(--tint); }
+    .go:focus-visible { outline-offset: -2px; }
     .go span { display: block; margin-top: 1px; color: var(--ink); font-size: 12.5px; font-weight: 550; overflow-wrap: anywhere; }
     .why span { color: var(--warn); font-weight: 500; }
-    .ok { display: flex; align-items: center; gap: 4px; flex: none; margin: 8px 12px 0 4px; padding: 3px 9px; border: 1.5px solid var(--good); border-radius: 999px; background: var(--bg); color: var(--good); font-size: 12px; font-weight: 700; }
-    .ok:hover, .ok:focus-visible { background: var(--good); color: var(--bg); outline: 0; }
+    .ok { display: flex; align-items: center; gap: 4px; flex: none; margin: 8px 12px 0 4px; padding: 3px 9px; border: 1.5px solid var(--good); border-radius: 6px; background: var(--bg); color: var(--good); font-size: 12px; font-weight: 700; }
+    .ok:hover, .ok:focus-visible { background: var(--good); color: var(--bg); }
     .empty { padding: 18px 16px; color: var(--muted); }
     .item { border-top: 1px solid var(--line); }
     .item .row { border-top: 0; }
@@ -72,7 +79,7 @@
     .edit input[type="text"], .edit select, .edit textarea { flex: 1 1 170px; min-width: 0; padding: 5px 8px; border: 1.5px solid var(--rule); border-radius: 6px;
       font: inherit; font-size: 13px; color: var(--text); background: var(--bg); }
     .edit textarea { flex-basis: 100%; line-height: 1.45; resize: vertical; }
-    .edit input[type="text"]:focus, .edit select:focus, .edit textarea:focus { border-color: var(--ink); outline: 0; }
+    .edit input[type="text"]:focus, .edit select:focus, .edit textarea:focus { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: -1px; }
     .fill { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border: 1.5px solid var(--ink); border-radius: 6px;
       background: var(--ink); color: var(--on-ink); font-size: 12.5px; font-weight: 600; }
     .draft { display: inline-flex; align-items: center; padding: 5px 11px; border: 1.5px solid var(--ink); border-radius: 6px;
@@ -84,17 +91,18 @@
     .save { margin: 6px 16px 12px; padding: 10px 12px; background: var(--save); border-radius: 6px; font-size: 12.5px; }
     .save button { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 5px 11px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 600; }
 
-    footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 2px; border-top: 1px solid var(--rule); }
-    .act { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 10px; border: 1.5px solid var(--rule); border-radius: 999px;
-      background: var(--bg); color: var(--ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: background .12s, border-color .12s, transform .12s; }
-    .act:hover, .act:focus-visible { background: var(--ink-soft); border-color: var(--ink); outline: 0; transform: translateY(-1px); }
+    footer { display: flex; gap: 6px; padding: 10px 16px 2px; border-top: 1px solid var(--rule); }
+    .act { display: inline-flex; align-items: center; gap: 4px; padding: 6px 7px; border: 1.5px solid var(--rule); border-radius: 6px;
+      min-width: 0; flex: 0 1 auto; background: var(--bg); color: var(--ink); font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .12s, border-color .12s, transform .12s; }
+    .act:hover, .act:focus-visible { background: var(--ink-soft); border-color: var(--ink); transform: translateY(-1px); }
     .act:disabled { color: var(--muted); border-color: var(--soft); background: var(--bg); cursor: default; transform: none; opacity: .7; }
-    .act svg, .save svg, .ok svg { display: block; }
+    .act svg, .save svg, .ok svg { display: block; flex: none; }
+    /* With a wide fallback font the labels shorten instead of wrapping; the tooltip holds the full text. */
+    .act span { overflow: hidden; text-overflow: ellipsis; }
     @media (prefers-reduced-motion: reduce) { .act { transition: none; } .act:hover { transform: none; } }
     .note { min-height: 36px; padding: 8px 16px 12px; color: var(--muted); font-size: 12.5px; }
     .out { display: block; width: calc(100% - 32px); height: 100px; margin: 0 16px 8px; color: var(--text); background: var(--bg); border: 1px solid var(--rule);
       font: 11.5px/1.4 ui-monospace, Menlo, monospace; }
-    .out[hidden] { display: none; }
   `;
 
   function el(tag, props, ...kids) {
@@ -148,6 +156,8 @@
   let side = 'right';   // which side of the page the panel sits on
 
   function show(r, keep) {
+    // Where focus was on the page, to go back to when the panel is closed.
+    const before = keep ? keep.before : document.activeElement;
     close();
     // Remove panels left by an earlier run, including one from before the
     // extension was reloaded (its own script can no longer reach it).
@@ -156,40 +166,45 @@
     }
     host = document.createElement('div');
     host.setAttribute('data-fillup-panel', '');
-    host.style.cssText = `all:initial;position:fixed;top:12px;${side}:12px;z-index:2147483647;`;
+    // Important, so the page's own !important rules cannot hide or move it.
+    for (const [k, v] of [['all', 'initial'], ['position', 'fixed'], ['top', '12px'], [side, '12px'], ['z-index', '2147483647']]) host.style.setProperty(k, v, 'important');
     const sh = host.attachShadow({ mode: 'closed' });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(CSS);
     sh.adoptedStyleSheets = [sheet];
 
     const groups = { check: [], none: [], filled: [] };
-    for (const it of r.items) groups[it.status].push(it);
+    for (const it of r.items) if (groups[it.status]) groups[it.status].push(it);
     const META = {
-      check: { label: 'to check', color: '#f2c200', how: 'I filled these, but a second pair of eyes helps. Click one to see it on the page, then tick it if it looks right.' },
-      none: { label: 'not filled', color: '#b93426', how: 'I left these for you rather than guess. Type an answer right here and press Fill, or click a question to jump to it.' },
-      filled: { label: 'filled', color: '#1e8e5a', how: 'These are done and outlined in green on the page. Click one to see it.' },
+      check: { label: 'to check', color: 'var(--check)', how: 'Filled, but worth a second look. Click a question to see it on the page, and press Right if the answer is correct.' },
+      none: { label: 'not filled', color: 'var(--err)', how: 'Left empty rather than guessed. Type an answer here and press Fill, or click a question to go to it on the page.' },
+      filled: { label: 'filled', color: 'var(--good)', how: 'Filled and outlined in green on the page. Click one to see it.' },
     };
+    // A form in a frame from another site: link to it (http and https only).
+    let frame = null;
+    try { frame = r.frame ? new URL(r.frame) : null; } catch (e) { frame = null; }
+    if (frame && !/^https?:$/.test(frame.protocol)) frame = null;
+    const TABS = ['check', 'none', 'filled'];
+    const id = (it) => `:${it.frameId}:${it.fid}`;
     let current = keep && keep.current && groups[keep.current] ? keep.current : groups.check.length ? 'check' : groups.none.length ? 'none' : 'filled';
 
     const box = el('div', { class: 'box ' + (r.theme === 'dark' || r.theme === 'light' ? r.theme : 'system') });
     const mini = el('span', { class: 'mini' });
-    const lead = el('div', { class: 'lead' });
+    const lead = el('div', { class: 'lead', tabindex: '-1', 'data-k': 'lead' });
     const meter = el('div', { class: 'meter', role: 'img' });
     const next = el('div', { class: 'next' });
-    const tabs = el('div', { class: 'tabs', role: 'tablist' });
-    const pane = el('div', { class: 'pane', role: 'tabpanel' });
-    const REST = 'Nothing was submitted. Give it a quick look, then send it off yourself. Good luck!';
+    const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Fields' });
+    const pane = el('div', { class: 'pane', role: 'tabpanel', id: 'pane' });
+    const REST = 'Nothing has been submitted. Review the form, then submit it yourself.';
     const note = el('div', { class: 'note', role: 'status', text: REST });
     let noteText = REST;
     const say = (t) => { noteText = t; note.textContent = t; };
-    // An icon button that explains itself in the line below while pointed at or focused.
+    // An icon button whose tip is its tooltip and accessible description; the status line is kept for results.
     function act(name, label, tip, onclick) {
-      const b = el('button', { class: 'act', onclick });
-      b.append(icon(name, 16), label);
-      const showTip = () => { if (!b.disabled) note.textContent = tip; };
-      const hideTip = () => { note.textContent = noteText; };
-      b.addEventListener('mouseenter', showTip); b.addEventListener('focus', showTip);
-      b.addEventListener('mouseleave', hideTip); b.addEventListener('blur', hideTip);
+      const b = el('button', { class: 'act', title: tip, onclick });
+      const text = document.createElement('span');
+      text.textContent = label;
+      b.append(icon(name, 14), text);
       return b;
     }
 
@@ -209,24 +224,25 @@
       }
       const keep = el('input', { type: 'checkbox', checked: true });
       const err = el('div', { class: 'err', role: 'alert' });
-      const fill = el('button', { class: 'fill', type: 'button', text: 'Fill' });
+      input.dataset.k = 'in' + id(it);
+      const fill = el('button', { class: 'fill', type: 'button', text: 'Fill', 'data-k': 'fill' + id(it) });
       const go = async () => {
         err.textContent = '';
         if (!input.value.trim()) { err.textContent = 'Type an answer first.'; input.focus(); return; }
         fill.disabled = true;
         const res = await send('fillOne', { frameId: it.frameId, fid: it.fid, value: input.value, remember: keep.checked, label: it.label, key: it.key });
         fill.disabled = false;
-        if (!res.ok) { err.textContent = res.why || 'I could not fill that one.'; return; }
+        if (!res.ok) { err.textContent = res.why || 'Could not fill this field.'; return; }
         groups.none.splice(groups.none.indexOf(it), 1);
         it.status = 'filled';
         it.detail = res.shown || input.value;
         it.cat = it.cat || 'Your answers';
         groups.filled.push(it);
         say(res.notSaved ? `Filled on this page, but not saved to your profile: ${res.notSaved}`
-          : !res.remembered ? 'Filled!' : res.remembered === 'answer' ? 'Filled, and I will remember this answer next time.'
+          : !res.remembered ? 'Filled.' : res.remembered === 'answer' ? 'Filled. This answer is saved for next time.'
           : `Filled, and saved to your profile as your ${res.remembered}.`);
         if (!groups.none.length) current = groups.check.length ? 'check' : 'filled';
-        draw();
+        redraw();
       };
       fill.addEventListener('click', go);
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && input.tagName !== 'TEXTAREA') { e.preventDefault(); go(); } });
@@ -242,7 +258,7 @@
           if (!res.ok) { err.textContent = res.why || res.error || 'The AI could not write a draft.'; say(noteText); return; }
           input.value = res.text;
           input.focus();
-          say('Here is a draft. Edit it until it sounds like you, then press Fill.');
+          say('Draft ready. Edit it so it sounds like you, then press Fill.');
         } });
       }
       wrap.append(el('div', { class: 'edit' }, input, fill, draftBtn, el('label', { class: 'keep' }, keep, 'Remember'), err));
@@ -250,17 +266,17 @@
     }
 
     function row(it, kind) {
-      const go = el('button', { class: 'go' + (kind === 'none' ? ' why' : ''), title: 'Show this field on the page', onclick: () => jump(it) });
+      const go = el('button', { class: 'go' + (kind === 'none' ? ' why' : ''), title: 'Show this field on the page', 'data-k': 'go' + id(it), onclick: () => jump(it) });
       go.append(it.label, el('span', { text: it.detail }));
       const out = el('div', { class: 'row' }, go);
       if (kind === 'check') {
-        const okBtn = el('button', { class: 'ok', title: 'Yes, this one is right', 'aria-label': `Mark "${it.label}" as right`, onclick: () => {
+        const okBtn = el('button', { class: 'ok', title: 'This answer is correct', 'aria-label': `Mark "${it.label}" as right`, 'data-k': 'ok' + id(it), onclick: () => {
           groups.check.splice(groups.check.indexOf(it), 1);
           it.status = 'filled';
           groups.filled.push(it);
           send('confirm', { frameId: it.frameId, fid: it.fid });
-          if (!groups.check.length) { current = groups.none.length ? 'none' : 'filled'; say('All checked. Nicely done!'); }
-          draw();
+          if (!groups.check.length) { current = groups.none.length ? 'none' : 'filled'; say('All answers checked.'); }
+          redraw();
         } });
         okBtn.append(icon('check', 13), 'Right');
         out.append(okBtn);
@@ -272,7 +288,7 @@
       const list = groups[current];
       pane.replaceChildren(el('p', { class: 'how', text: META[current].how }));
       if (!list.length) {
-        pane.append(el('div', { class: 'empty', text: current === 'check' ? 'Nothing left to check. You are all caught up.' : current === 'none' ? 'Nothing was left empty. That was easy!' : 'Nothing was filled on this page yet.' }));
+        pane.append(el('div', { class: 'empty', text: current === 'check' ? 'Nothing left to check.' : current === 'none' ? 'No fields were left empty.' : 'Nothing has been filled on this page yet.' }));
         return;
       }
       if (current === 'none') {
@@ -282,11 +298,11 @@
           if (!by[name]) continue;
           pane.append(el('p', { class: 'sub', text: `${name} (${by[name].length})` }), ...by[name].map((it) => editable(it)));
         }
-        const saveBox = el('div', { class: 'save' }, 'Typed some of these in yourself? Teach me once and I will remember them next time.');
+        const saveBox = el('div', { class: 'save' }, 'Typed answers into the page yourself? Fillup can save them for next time.');
         const saveBtn = el('button', { onclick: async () => {
           const res = await send('learn');
-          say(res.ok ? (res.saved ? `Got it! ${plural(res.saved, 'answer', 'answers')} saved for next time.`
-            : 'Nothing new to remember yet. Type into the empty fields first.') : 'I could not save those. Is Fillup unlocked?');
+          say(res.ok ? (res.saved ? `${plural(res.saved, 'answer', 'answers')} saved for next time.`
+            : 'Nothing new to save. Type into the empty fields first.') : 'Could not save your answers. Check that Fillup is unlocked.');
         } });
         saveBtn.append(icon('save', 15), 'Remember my answers');
         saveBox.append(saveBtn);
@@ -308,9 +324,10 @@
     function draw() {
       const c = groups.check.length, n = groups.none.length, f = groups.filled.length, total = c + n + f;
       lead.textContent = total ? (n + c === 0 ? `All ${plural(total, 'field', 'fields')} filled` : `Filled ${f + c} of ${plural(total, 'field', 'fields')} for you`) : (r.already ? 'Every field here already has a value' : 'No form fields found on this page');
-      meter.replaceChildren(...[[f, '#1e8e5a'], [c, '#f2c200'], [n, 'transparent']].map(([count, color]) => {
+      // Empty parts are left out, so the 2px gaps only separate parts that are shown.
+      meter.replaceChildren(...[[f, 'var(--good)'], [c, 'var(--check)'], [n, 'transparent']].filter(([count]) => count).map(([count, color]) => {
         const i = el('i');
-        i.style.width = (total ? (count / total) * 100 : 0) + '%';
+        i.style.width = (count / total) * 100 + '%';
         i.style.background = color;
         return i;
       }));
@@ -318,45 +335,85 @@
       const steps = [];
       if (c) steps.push(`check ${plural(c, 'answer', 'answers')}`);
       if (n) steps.push(`fill ${plural(n, 'field', 'fields')} yourself`);
-      next.textContent = (steps.length ? 'Up next: ' + steps.join(', then ') + '.' : total ? 'All done! Have a read through, then submit it yourself.' : '')
+      next.textContent = (steps.length ? 'Up next: ' + steps.join(', then ') + '.' : total ? 'Review the form, then submit it yourself.' : '')
         + (r.already ? ` ${plural(r.already, 'field', 'fields')} already had a value and ${r.already === 1 ? 'was' : 'were'} left alone.` : '');
-      mini.textContent = `${f + c} filled · ${c} to check · ${n} empty`;
-      tabs.replaceChildren(...['check', 'none', 'filled'].map((k) => {
+      if (!total && !r.already && frame) {
+        lead.textContent = `The form is in a frame from ${frame.origin}`;
+        next.replaceChildren('Fillup cannot reach it from this page. ',
+          el('a', { href: frame.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open the form directly' }), ', then click Fillup again.');
+      }
+      mini.textContent = `${f + c}\u00a0filled · ${c}\u00a0to\u00a0check · ${n}\u00a0empty`;   // wraps only between the counts
+      // With nothing to list, the meter, tabs and Undo would only show zeros.
+      meter.hidden = tabs.hidden = pane.hidden = !total;
+      if (!total) undoBtn.disabled = true;
+      tabs.replaceChildren(...TABS.map((k) => {
         const sw = el('span', { class: 'sw' });
         sw.style.background = META[k].color;
-        const t = el('button', { class: 'tab', role: 'tab', 'aria-selected': String(k === current), onclick: () => { current = k; draw(); } },
+        const t = el('button', { class: 'tab', role: 'tab', id: 'tab-' + k, 'data-k': 'tab-' + k, 'aria-controls': 'pane', 'aria-selected': String(k === current),
+          tabindex: k === current ? '0' : '-1', onclick: () => { current = k; redraw(); } },
           el('b', { text: String(groups[k].length) }));
         t.append(sw, META[k].label);
         return t;
       }));
+      pane.setAttribute('aria-labelledby', 'tab-' + current);
       drawPane();
     }
 
+    // Redraws, then puts focus back on the same control, or the one now in its place.
+    const focusables = () => [...box.querySelectorAll('button, input, select, textarea, a[href]')].filter((e) => !e.disabled && e.getClientRects().length);
+    function redraw() {
+      const a = sh.activeElement;
+      const key = a && a.dataset.k;
+      const at = focusables().indexOf(a);
+      draw();
+      if (!a || a.isConnected) return;
+      const now = focusables();
+      const to = now.find((e) => key && e.dataset.k === key) || now[Math.min(at, now.length - 1)];
+      if (to) to.focus();
+    }
+
+    // Arrow keys move between the tabs; Escape closes the panel.
+    tabs.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      const i = TABS.indexOf(current);
+      const k = e.key === 'Home' ? TABS[0] : e.key === 'End' ? TABS[2] : step ? TABS[(i + step + 3) % 3] : null;
+      if (!k) return;
+      e.preventDefault();
+      current = k;
+      draw();
+      sh.getElementById('tab-' + k).focus();
+    });
+    function dismiss() {
+      close();
+      if (before && before.isConnected && before.focus) before.focus();
+    }
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } });
+
     const out = el('textarea', { class: 'out', readonly: true, 'aria-label': 'Problem report' });
     out.hidden = true;
-    const undoBtn = act('undo', 'Undo fill', 'Changed your mind? I will put every field back the way it was.', async () => {
+    const undoBtn = act('undo', 'Undo fill', 'Puts every field Fillup filled back the way it was.', async () => {
       await send('undo');
       undoBtn.disabled = true;
-      say('All undone. Click the Fillup icon whenever you want another go.');
+      say('Every field is back the way it was. Click the Fillup icon to fill again.');
     });
-    const editBtn = act('edit', 'Edit profile', 'Want to tweak your details? Your profile is one click away.', () => send('options'));
-    const reportBtn = act('flag', 'Report problem', 'Did I miss something? I will copy a report of how this page is built. It never includes what you typed.', async () => {
+    const editBtn = act('edit', 'Edit profile', 'Opens your Fillup profile.', () => send('options'));
+    const reportBtn = act('flag', 'Report problem', 'Copies a description of how this page builds its form, for a bug report. It never includes what you typed.', async () => {
       const res = await send('report');
-      if (!res.ok) { say('Sorry, I could not build the report.'); return; }
+      if (!res.ok) { say('Could not build a report for this page.'); return; }
       try {
         await navigator.clipboard.writeText(res.text);
-        say('Report copied. Paste it wherever you are reporting the problem. Thank you!');
+        say('Report copied. Paste it where you are reporting the problem.');
       } catch (e) {
         out.hidden = false;
         out.value = res.text;
         out.select();
-        say('Copy the text above and paste it wherever you are reporting the problem.');
+        say('Copy the text above and paste it where you are reporting the problem.');
       }
     });
     const moveBtn = el('button', { class: 'x', title: 'Move to the other side', 'aria-label': 'Move the panel to the other side of the page', text: '⇆', onclick: () => {
       side = side === 'right' ? 'left' : 'right';
-      host.style.left = side === 'left' ? '12px' : '';
-      host.style.right = side === 'right' ? '12px' : '';
+      host.style.removeProperty(side === 'left' ? 'right' : 'left');
+      host.style.setProperty(side, '12px', 'important');
     } });
     const minBtn = el('button', { class: 'x', title: 'Shrink', 'aria-label': 'Shrink the panel', text: '–', onclick: () => {
       const small = box.classList.toggle('min');
@@ -370,7 +427,7 @@
     }
 
     box.append(
-      el('header', {}, el('b', { text: 'Fillup' }), mini, moveBtn, minBtn, el('button', { class: 'x', title: 'Close', 'aria-label': 'Close the panel', text: '×', onclick: close })),
+      el('header', {}, el('b', { text: 'Fillup' }), mini, moveBtn, minBtn, el('button', { class: 'x', title: 'Close', 'aria-label': 'Close the panel', text: '×', onclick: dismiss })),
       el('div', { class: 'body' }, lead, meter, next, tabs, pane,
         el('footer', {}, undoBtn, editBtn, reportBtn),
         out, note));
@@ -378,8 +435,12 @@
     draw();
     if (keep && keep.min) setMin(true);
     if (keep && keep.say) say(keep.say);
-    live = { say, keep: () => ({ current, min: box.classList.contains('min') }) };
+    live = { say, keep: () => ({ current, min: box.classList.contains('min'), before, focus: sh.activeElement && sh.activeElement.dataset.k }) };
     document.documentElement.append(host);
+    // A new report takes focus; a redraw of the same one keeps it where it was, if it was in the panel.
+    const again = keep && keep.focus && focusables().find((e) => e.dataset.k === keep.focus);
+    if (!keep) lead.focus();
+    else if (again) again.focus();
   }
 
   // Redraws with a newer report, keeping the open tab and size.

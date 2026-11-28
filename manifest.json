@@ -7,7 +7,9 @@
   "permissions": [
     "activeTab",
     "scripting",
-    "storage",
+    "storage"
+  ],
+  "optional_permissions": [
     "offscreen"
   ],
   "background": {

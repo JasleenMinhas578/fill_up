@@ -81,16 +81,19 @@
     let box = first.parentElement;
     while (box && !radios.every((r) => box.contains(r))) box = box.parentElement;
     for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
-      let found = '';
-      for (const c of box.querySelectorAll('legend,label,[class*="label" i],[class*="question" i],h1,h2,h3,h4,h5,h6,p,span,div')) {
+      // As in labelFor: beyond the first box, one holding other fields is too wide.
+      if (i > 0 && [...box.querySelectorAll('input:not([type="hidden"]),select,textarea')].some((n) => !radios.includes(n) && !(first.name && n.type === 'radio' && n.name === first.name))) break;
+      // The nearest text before the first option wins, so search backwards and stop at the first.
+      const cands = box.querySelectorAll('legend,label,[class*="label" i],[class*="question" i],h1,h2,h3,h4,h5,h6,p,span,div');
+      for (let j = cands.length - 1; j >= 0; j--) {
+        const c = cands[j];
         if (!(c.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
         if (radios.some((r) => c.contains(r))) continue;
         if (c.tagName === 'LABEL' && c.htmlFor && radios.some((r) => r.id === c.htmlFor)) continue;
         if (c.querySelector('input,select,textarea')) continue;
         const t = clean(c.textContent);
-        if (t.length >= 3 && t.length <= 300) found = t;
+        if (t.length >= 3 && t.length <= 300) return t;
       }
-      if (found) return found;
     }
     return '';
   }
@@ -114,24 +117,114 @@
   }
 
   // Only fields a person can actually see are filled. Pages sometimes hide
-  // trap fields (pushed off screen, transparent, one pixel wide) to collect
-  // details the visible form never asked for; those are left alone.
-  function visible(el) {
+  // trap fields (pushed off screen, transparent, one pixel wide, clipped away
+  // or covered by another element) to collect details the visible form never
+  // asked for; those are left alone.
+  const visible = (el) => drawn(el) && !covered(el);
+
+  // Drawn on the page at all, ignoring anything placed on top of it.
+  function drawn(el) {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
     const pageW = Math.max(document.documentElement.scrollWidth, innerWidth);
     const pageH = Math.max(document.documentElement.scrollHeight, innerHeight);
     if (r.right + scrollX <= 0 || r.bottom + scrollY <= 0 || r.left + scrollX >= pageW || r.top + scrollY >= pageH) return false;
-    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    let left = r.left, top = r.top, right = r.right, bottom = r.bottom, alpha = 1;
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement || n.getRootNode().host) {
       const cs = getComputedStyle(n);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) === 0) return false;
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
+      // Opacity multiplies down the tree, and filter: opacity() fades the same way.
+      alpha *= Number(cs.opacity);
+      for (const m of cs.filter.matchAll(/opacity\(([\d.]+)(%?)\)/g)) alpha *= m[2] ? m[1] / 100 : Number(m[1]);
+      if (alpha < 0.1) return false;
+      if ((cs.maskImage || cs.webkitMaskImage || 'none') !== 'none') return false;
+      if (clippedAway(n, cs)) return false;
+      // Overflow set on html or body applies to the window, not to the body's box.
+      if (n === el || n === document.documentElement || n === document.body) continue;
+      const box = n.getBoundingClientRect();
+      // A box that clips its content and is itself near zero hides everything in it
+      // (scrolling boxes included). A box that hides overflow also hides the part
+      // of the field outside it.
+      if (cs.overflowX !== 'visible' && box.width < 4) return false;
+      if (cs.overflowY !== 'visible' && box.height < 4) return false;
+      if (/hidden|clip/.test(cs.overflowX)) { left = Math.max(left, box.left); right = Math.min(right, box.right); }
+      if (/hidden|clip/.test(cs.overflowY)) { top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
+      if (right - left < 4 || bottom - top < 4) return false;
     }
     return true;
   }
 
+  // The screen-reader-only pattern: clip or clip-path cuts the element down to nothing.
+  function clippedAway(n, cs) {
+    const rect = /^rect\(([^)]*)\)/.exec(cs.clip);
+    if (rect && /absolute|fixed/.test(cs.position)) {
+      const [t, rt, b, l] = rect[1].split(/[\s,]+/).map(parseFloat);
+      if (rt - l < 4 || b - t < 4) return true;
+    }
+    const cp = cs.clipPath;
+    if (/^(circle|ellipse)\(\s*0(px|%)?[\s)]/.test(cp)) return true;
+    const inset = /^inset\(([^)]*?)(\s+round\b[^)]*)?\)/.exec(cp);
+    if (inset) {
+      const box = n.getBoundingClientRect();
+      const v = inset[1].trim().split(/\s+/);
+      const [t, rt, b, l] = [v[0], v[1] || v[0], v[2] || v[0], v[3] || v[1] || v[0]]
+        .map((x, i) => (x.endsWith('%') ? parseFloat(x) / 100 * (i % 2 ? box.width : box.height) : parseFloat(x) || 0));
+      if (box.width - l - rt < 4 || box.height - t - b < 4) return true;
+    }
+    const poly = /^polygon\((?:(?:nonzero|evenodd),\s*)?([^)]*)\)/.exec(cp);
+    if (poly) {
+      const box = n.getBoundingClientRect();
+      const pts = poly[1].split(',').map((p) => p.trim().split(/\s+/)
+        .map((x, i) => (x.endsWith('%') ? parseFloat(x) / 100 * (i ? box.height : box.width) : parseFloat(x) || 0)));
+      // Shoelace area: a polygon of points on one line or one spot shows nothing.
+      const area = Math.abs(pts.reduce((s, [x, y], i) => { const [x2, y2] = pts[(i + 1) % pts.length]; return s + x * y2 - x2 * y; }, 0)) / 2;
+      if (area < 16) return true;
+    }
+    return false;
+  }
+
+  // Is another element sitting on top of the field? Only checked when its centre
+  // is on screen: elementFromPoint sees nothing off screen, and most fields on a
+  // long form are below the fold.
+  let passThrough = null;
+  function covered(el) {
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+    const root = el.getRootNode(), at = root.elementFromPoint ? root : document;
+    const mine = (n) => {
+      if (n === el || el.contains(n) || n.closest('div[data-fillup-panel]')) return true;
+      const label = n.closest('label');
+      return !!(label && (label.contains(el) || [...(el.labels || [])].includes(label)));
+    };
+    const hit = at.elementFromPoint(x, y);
+    if (hit && !mine(hit)) return true;
+    // An overlay with pointer-events: none lets clicks through but still hides the
+    // field, and hit tests skip it, so look again with pointer events on everywhere.
+    // shortcut: only the page's own styles are overridden, not those inside shadow roots.
+    if (!passThrough) { passThrough = new CSSStyleSheet(); passThrough.replaceSync('* { pointer-events: auto !important; }'); }
+    const sheets = document.adoptedStyleSheets;
+    let stack;
+    try { document.adoptedStyleSheets = [...sheets, passThrough]; stack = at.elementsFromPoint(x, y); } finally { document.adoptedStyleSheets = sheets; }
+    for (const n of stack) {
+      if (n === el || n.contains(el)) break;   // reached the field: the rest is under it
+      if (mine(n)) continue;
+      // A see-through layer (a placeholder or an outline) does not hide the field.
+      if (/^(IMG|VIDEO)$/.test(n.tagName) || !/^(transparent|rgba\(.*,\s*0\))$/.test(getComputedStyle(n).backgroundColor)) return true;
+    }
+    return false;
+  }
+
+  // A content script can open closed shadow roots too; a plain page only sees open ones.
+  // Fillup's own panel is skipped, and chrome.dom throws on non-HTML elements such as SVG.
+  function shadowOf(el) {
+    if (!(el instanceof HTMLElement) || el.hasAttribute('data-fillup-panel')) return null;
+    return globalThis.chrome && chrome.dom && chrome.dom.openOrClosedShadowRoot ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot;
+  }
+
   function collect(root, out) {
     for (const el of root.querySelectorAll(NATIVE + ',' + TRIGGER)) out.push(el);
-    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) collect(el.shadowRoot, out);
+    for (const el of root.querySelectorAll('*')) { const sr = shadowOf(el); if (sr) collect(sr, out); }
     return out;
   }
 
@@ -151,6 +244,8 @@
     fire(el);
   }
 
+  // A field under a cookie banner or pop-up is listed, never filled, and has no answer box in the panel.
+  const HIDDEN = 'Hidden behind something on the page: close it, then click Fillup again';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const EMPTY_CHOICE = /^(select|choose|please|pick|search|none$|--)/i;
   const NEVER_CLICK = /\b(submit|apply|next|continue|save|send|finish|confirm|sign|pay|delete|remove)\b/i;
@@ -162,10 +257,18 @@
     const isOption = el.getAttribute('role') === 'option';
     const isTrigger = el.matches(TRIGGER);
     if (!isRadio && !isOption && !isTrigger) return false;
+    // A choice that is really a submit button or a link away is never clicked.
+    if (isOption && el.matches('button:not([type=button]),input[type=submit],input[type=image],a[href]:not([href^="#"])')) return false;
     if (isTrigger) {
       if (el.tagName === 'BUTTON' && el.type === 'submit' && el.form) return false;
       if (NEVER_CLICK.test(el.getAttribute('aria-label') || '') || el.matches('[type="submit"]')) return false;
     }
+    // Some widget libraries (react-select, MUI) open on mousedown, not click.
+    const at = { bubbles: true, cancelable: true, composed: true, button: 0 };
+    el.dispatchEvent(new PointerEvent('pointerdown', at));
+    el.dispatchEvent(new MouseEvent('mousedown', at));
+    el.dispatchEvent(new PointerEvent('pointerup', at));
+    el.dispatchEvent(new MouseEvent('mouseup', at));
     el.click();
     return true;
   }
@@ -183,41 +286,58 @@
   function deepAll(sel, root, out) {
     root = root || document; out = out || [];
     for (const n of root.querySelectorAll(sel)) out.push(n);
-    for (const n of root.querySelectorAll('*')) if (n.shadowRoot) deepAll(sel, n.shadowRoot, out);
+    for (const n of root.querySelectorAll('*')) { const sr = shadowOf(n); if (sr) deepAll(sel, sr, out); }
     return out;
   }
 
   // Dropdowns built from buttons and lists: open it, find the matching choice, pick it.
   async function pickFromList(el, value, key) {
+    const before = shownOptions();
     if (!safeClick(el)) return { why: 'Could not use this dropdown: choose it yourself' };
+    const res = await chooseOption(el, value, key, before);
+    if (res.left) {
+      await sleep(120);
+      if (res.left.isConnected && visible(res.left)) safeClick(el);   // still open: click it shut
+    }
+    return res;
+  }
+
+  // Choices on screen now. A list that does not say which dropdown it belongs to
+  // counts only if it appeared after the dropdown was used.
+  const shownOptions = () => new Set(deepAll('[role="option"]').filter(visible));
+
+  // The list el opened (by a click, or by typing into a search box): click the
+  // choice that matches value. before: shownOptions() from just before el was used.
+  async function chooseOption(el, value, key, before) {
     let opts = [];
     for (let i = 0; i < 12 && !opts.length; i++) {
       await sleep(120);
       const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
       const box = id && byId(el, id);
-      opts = (box ? [...box.querySelectorAll('[role="option"]')] : deepAll('[role="option"]')).filter(visible);
+      opts = (box ? [...box.querySelectorAll('[role="option"]')] : deepAll('[role="option"]').filter((o) => !before.has(o))).filter(visible);
     }
     const close = () => {
       for (const t of [document.activeElement, el]) if (t) t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     };
-    if (!opts.length) { close(); return { why: 'Could not open this dropdown: choose it yourself' }; }
+    // Escape clears what was typed in a search box (react-select, Places), so only send it to one whose list opened.
+    if (!opts.length) { if (el.tagName !== 'INPUT') close(); return { why: 'Could not open this dropdown: choose it yourself' }; }
     const texts = opts.map((o) => clean(o.textContent));
     const mo = R.matchAnswer(value, texts, key);
     if (!mo) {
       close();
-      await sleep(120);
-      if (opts[0].isConnected && visible(opts[0])) safeClick(el);
-      return { why: `No option matches "${value}"` };
+      return { why: `No option matches "${value}"`, left: opts[0] };
     }
     safeClick(opts[mo.index]);
     await sleep(200);
-    const confirmed = el.isConnected && R.norm(labelText(el)).includes(R.norm(texts[mo.index]));
+    const confirmed = el.isConnected && R.norm(el.tagName === 'INPUT' ? el.value : labelText(el)).includes(R.norm(texts[mo.index]));
     return { ok: true, text: texts[mo.index], sure: mo.sure, confirmed };
   }
 
   // Fields Fillup has filled carry a marker, so a second click on the icon can
   // report them as its own work instead of "already had a value".
   const stamp = (el, status) => { if (status) el.setAttribute('data-fillup', status); else el.removeAttribute('data-fillup'); };
+  // The page can set this attribute too, so only Fillup's own two values count.
+  const stamped = (el) => (/^(filled|check)$/.test(el.getAttribute('data-fillup')) ? el.getAttribute('data-fillup') : '');
 
   function mark(el, status) {
     st.marks.push({ el, outline: el.style.outline, offset: el.style.outlineOffset });
@@ -252,7 +372,10 @@
     const pending = [];   // custom dropdowns to open after the first pass
     const retry = [];     // fields with other layouts to try if the form rejects the first
     const watch = [];     // everything typed in, to check for form errors afterwards
-    const hasPhoneCode = /country (phone )?code|phone (country )?code|dial(l)?ing code/i.test(document.body ? document.body.innerText : '');
+    const fields = collect(document, []);
+    // Another field asks for the country code, so the phone number goes in without it.
+    const codeField = (phone) => !/\binclud/i.test(labelFor(phone)) && fields.some((n) =>
+      n !== phone && n.type !== 'hidden' && /country (phone )?code|phone (country )?code|dial(l)?ing code/i.test(labelFor(n) || ''));
 
     function add(el, kind, label, status, detail, extra) {
       const fid = ++st.seq;
@@ -261,6 +384,7 @@
       // Open questions get a bigger answer box, and the AI can draft them.
       if (el.tagName === 'TEXTAREA' || (/\b(why|describe|tell us|explain|how would|what makes)\b/i.test(label || '') && String(label).length > 40)) item.long = true;
       if (status === 'none' && lastKey) item.key = lastKey;
+      if (status === 'none' && lastUnknown) item.unknown = true;   // for the AI pass
       // Choices the person can pick from in the panel, for lists and radio groups.
       if (extra && extra.optLabels) item.opts = extra.optLabels.map((o) => cut(clean(o), 60)).slice(0, 80);
       else if (el.tagName === 'SELECT') item.opts = [...el.options].map((o) => cut(clean(o.textContent), 60)).filter((o) => o && !EMPTY_CHOICE.test(o)).slice(0, 80);
@@ -270,12 +394,14 @@
 
     let cat = '';   // the kind of information the field being handled belongs to
     let lastKey = '';   // for an empty field, the profile detail it asked for
+    let lastUnknown = false;   // the rules did not recognise the field's question
 
     // Which saved answer does this field want? Returns { value, sure } or { reason }.
     function decide(desc) {
       const d = decideInner(desc);
       cat = d.reason ? '' : (d.cat || R.category(d.key, d.idx));
       lastKey = d.reason && d.key && !d.idx ? d.key : '';
+      lastUnknown = !!d.unknown;
       return d;
     }
     function decideInner(desc) {
@@ -293,7 +419,7 @@
         return { value: v, key: m.key, idx, sure: !R.CHECK_KEYS.has(m.key) };
       }
       if (cx) return { value: cx.a, sure: false };
-      return { reason: desc.rawLabel ? 'Fillup does not know this question yet' : 'No label found for this field' };
+      return desc.rawLabel ? { reason: 'Fillup does not know this question yet', unknown: true } : { reason: 'No label found for this field' };
     }
 
     function describe(el, rawLabel) {
@@ -302,31 +428,33 @@
       return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section: sectionOf(el) };
     }
 
-    for (const el of collect(document, [])) {
+    for (const el of fields) {
       cat = '';
       lastKey = '';
+      lastUnknown = false;
       const tag = el.tagName;
       const type = (el.getAttribute('type') || el.type || '').toLowerCase();
       const native = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
 
       // Dropdowns built from divs and buttons differ on every site.
       if (!native) {
-        if (seenCustom.has(el) || !visible(el)) continue;
+        if (seenCustom.has(el) || !drawn(el)) continue;
         // A wrapper around a visible native control is handled as that control.
         const inner = [...el.querySelectorAll(NATIVE)];
-        if (inner.some((n) => n.type !== 'hidden' && visible(n))) continue;
+        if (inner.some((n) => n.type !== 'hidden' && drawn(n))) continue;
         el.querySelectorAll(TRIGGER).forEach((n) => seenCustom.add(n));
         inner.forEach((n) => handledNative.add(n));   // the widget's own hidden field
         // Language pickers and account menus in the page header are not part of the form.
         if (el.closest('header,nav,footer,[role="banner"],[role="navigation"],[role="menubar"],[role="menu"]')) continue;
         const lab = inner.map(labelFor).find(Boolean) || labelFor(el) || '';
         if (!lab) continue;
+        if (covered(el)) { add(el, 'hint', lab, 'none', HIDDEN); continue; }
         const shown = labelText(el);
         if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) {
-          if (!el.hasAttribute('data-fillup')) { already++; continue; }
-          decide(describe(el, lab));
-          mark(el, el.getAttribute('data-fillup'));
-          add(el, 'custom', lab, el.getAttribute('data-fillup'), shown);
+          decide(describe(el, lab));   // even when skipped, so job 2 still gets job 2's data
+          if (!stamped(el)) { already++; continue; }
+          mark(el, stamped(el));
+          add(el, 'custom', lab, stamped(el), shown);
           continue;
         }
         const d = decide(describe(el, lab));
@@ -347,16 +475,16 @@
         const usable = radios.filter((r) => !r.disabled);
         if (!usable.length) continue;
         const picked = usable.find((r) => r.checked);
-        if (picked && picked.hasAttribute('data-fillup')) {
+        if (picked && stamped(picked)) {
           const lab = groupLabel(usable);
           decide(describe(el, lab));
-          const again = picked.getAttribute('data-fillup');
+          const again = stamped(picked);
           st.undo.push({ kind: 'radio', el: picked });
           mark(picked.closest('label') || picked.parentElement || picked, again);
           add(picked, 'radio', lab, again, labelFor(picked) || picked.value, { radios: usable, optLabels: usable.map((r) => labelFor(r) || r.value) });
           continue;
         }
-        if (picked) { already++; continue; }
+        if (picked) { decide(describe(el, groupLabel(usable))); already++; continue; }
         const rawLabel = groupLabel(usable);
         const optLabels = usable.map((r) => labelFor(r) || r.value);
         const desc = describe(el, rawLabel);
@@ -382,7 +510,7 @@
       if (type === 'file') {
         const what = desc.label + ' ' + desc.attr;
         if (el.files && el.files.length) {
-          if (!el.hasAttribute('data-fillup')) { already++; continue; }
+          if (!stamped(el)) { already++; continue; }
           st.undo.push({ kind: 'file', el });
           add(el, 'file', rawLabel || 'Resume', 'check', 'Attached ' + el.files[0].name, { cat: 'Documents' });
           continue;
@@ -406,6 +534,7 @@
       // A hidden <select> usually sits behind a styled dropdown. If no clickable
       // widget was found for it, set the hidden list itself and ask for a check.
       let hiddenList = false;
+      if (drawn(el) && covered(el)) { add(el, 'hint', rawLabel || el.name, 'none', HIDDEN); continue; }
       if (!visible(el)) {
         if (handledNative.has(el) || tag !== 'SELECT' || el.options.length < 2) continue;
         let box = el.parentElement, shownBox = null;
@@ -422,11 +551,11 @@
       if (tag === 'SELECT') {
         if (el.multiple) { add(el, 'select', rawLabel, 'none', 'Pick-several list: choose yourself'); continue; }
         if (el.selectedIndex > 0 && el.value) {
-          if (!el.hasAttribute('data-fillup')) { already++; continue; }
           decide(desc);
+          if (!stamped(el)) { already++; continue; }
           st.undo.push({ kind: 'value', el, prev: '' });   // Fillup only fills empty fields
-          mark(hiddenList ? el.parentElement : el, el.getAttribute('data-fillup'));
-          add(el, 'select', rawLabel, el.getAttribute('data-fillup'), clean(el.options[el.selectedIndex].textContent));
+          mark(hiddenList ? el.parentElement : el, stamped(el));
+          add(el, 'select', rawLabel, stamped(el), clean(el.options[el.selectedIndex].textContent));
           continue;
         }
         const d = decide(desc);
@@ -448,26 +577,29 @@
 
       // Text inputs and textareas.
       if (el.value) {
-        if (!el.hasAttribute('data-fillup')) { already++; continue; }
         decide(desc);
+        if (!stamped(el)) { already++; continue; }
         st.undo.push({ kind: 'value', el, prev: '' });
-        mark(el, el.getAttribute('data-fillup'));
-        add(el, 'text', rawLabel || el.name, el.getAttribute('data-fillup'), el.value);
+        mark(el, stamped(el));
+        add(el, 'text', rawLabel || el.name, stamped(el), el.value);
         continue;
       }
       const d = decide(desc);
       if (d.reason) { add(el, 'text', rawLabel || el.name, 'none', d.reason); continue; }
       let cands = [d.value];
-      if (d.key === 'phone') cands = R.phoneCandidates(d.value, hasPhoneCode);
+      if (d.key === 'phone') cands = R.phoneCandidates(d.value, codeField(el));
       else if (R.DATE_KEYS.has(d.key)) cands = R.dateCandidates(d.value, Object.assign({ placeholder: el.getAttribute('placeholder') }, desc));
       const value = cands[0];
       st.undo.push({ kind: 'value', el, prev: el.value });
+      const before = el.getAttribute('role') === 'combobox' ? shownOptions() : null;
       setValue(el, value);
       const searchBox = el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-autocomplete') || el.hasAttribute('list');
-      const status = d.sure && !searchBox ? 'filled' : 'check';
+      // A search box that lists matches as you type: pick the matching one.
+      const pick = el.getAttribute('role') === 'combobox' ? await chooseOption(el, value, d.key, before) : {};
+      const status = d.sure && (!searchBox || (pick.ok && pick.sure && pick.confirmed)) ? 'filled' : 'check';
       mark(el, status);
       stamp(el, status);
-      const item = add(el, 'text', rawLabel || el.name, status, searchBox ? value + ' (pick the matching item from its list)' : value);
+      const item = add(el, 'text', rawLabel || el.name, status, pick.ok ? pick.text : searchBox ? value + ' (pick the matching item from its list)' : value);
       watch.push({ el, item });
       if (cands.length > 1) retry.push({ el, item, cands, i: 0 });
     }
@@ -525,7 +657,21 @@
       add(btn, 'hint', title, 'none', `${left} more ${left === 1 ? one : many} saved. Click "${name}" on the page, then click Fillup again.`, { cat: title });
     }
 
-    return { items, already };
+    // Nothing here: the form may sit in a frame from another site, which Fillup can't reach.
+    return { items, already, frame: items.length || already ? '' : formFrame() };
+  }
+
+  // The largest visible frame from another site, so the panel can link to it.
+  function formFrame() {
+    let best = '', area = 0;
+    for (const f of deepAll('iframe[src]')) {
+      let u;
+      try { u = new URL(f.src, location.href); } catch (e) { continue; }
+      if (!/^https?:$/.test(u.protocol) || u.origin === location.origin || !visible(f)) continue;
+      const r = f.getBoundingClientRect();
+      if (r.width * r.height > area) { area = r.width * r.height; best = u.href; }
+    }
+    return best;
   }
 
   function undo() {

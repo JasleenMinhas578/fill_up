@@ -2,7 +2,7 @@
 // and relays the report panel's buttons. It has no network code. The optional AI
 // model lives in a hidden page (offscreen.html), which is the only part that
 // downloads anything.
-importScripts('lib/vault.js', 'content/rules.js', 'lib/zod.js', 'lib/schema.js');
+importScripts('lib/vault.js', 'content/rules.js', 'lib/zod.js', 'lib/schema.js', 'lib/ai-client.js');
 
 const PRACTICE = chrome.runtime.getURL('practice/index.html');
 const isPractice = (url) => !!url && url.startsWith(PRACTICE);
@@ -89,7 +89,10 @@ async function fill(where) {
       await loadScripts(where, 0, files);
       frames = await pageCall(where, 0, 'run', [data]);
     } catch (e2) {
+      // Browser pages (chrome://, the Web Store) can't be filled: open the profile
+      // instead, so the click still leads somewhere.
       flag(where.id, 'Fillup cannot run on this page');
+      chrome.runtime.openOptionsPage();
       return;
     }
   }
@@ -101,6 +104,8 @@ async function fill(where) {
     report.already += f.result.already || 0;
     for (const it of f.result.items) report.items.push(Object.assign({ frameId: f.frameId }, it));
   }
+  const top = (frames || []).find((f) => f.frameId === 0 && f.result);
+  if (!report.items.length && !report.already && top && top.result.frame) report.frame = String(top.result.frame);
   await loadScripts(where, 0, ['content/panel.js']);
   await pageCall(where, 0, 'panel.show', [report]);
   await chrome.storage.local.set(isPractice(where.url) ? { fillupPracticed: true } : { fillupFilledReal: true });
@@ -110,8 +115,15 @@ async function fill(where) {
 // ---------- the optional local AI model ----------
 
 let opening = null;
+// The hidden AI page needs the "offscreen" permission, asked for only when the
+// person downloads the model on the profile page.
+const NO_MODEL = 'Download the AI model first: open your profile page, then the AI model section.';
+const aiAllowed = () => chrome.permissions.contains({ permissions: ['offscreen'] });
+// A fill only asks the model once it has been downloaded, so it never opens the AI page for nothing.
+const aiReady = async () => (await aiAllowed()) && !!(await chrome.storage.local.get('fillupAiDownloaded')).fillupAiDownloaded;
 
 async function openAI() {
+  if (!(await aiAllowed())) throw new Error(NO_MODEL);
   const pages = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
   if (pages.length) return;
   if (!opening) {
@@ -127,17 +139,7 @@ async function openAI() {
 
 async function askAI(op, extra) {
   await openAI();
-  for (let i = 0; ; i++) {
-    try {
-      const r = await chrome.runtime.sendMessage(Object.assign({ type: 'fillup-ai', target: 'offscreen', op }, extra || {}));
-      if (!r) throw new Error('No answer from the AI page.');
-      if (!r.ok) throw Object.assign(new Error(r.error || 'The AI model failed.'), { final: true });
-      return r;
-    } catch (e) {
-      if (e.final || i >= 15) throw e;
-      await new Promise((res) => setTimeout(res, 200));
-    }
-  }
+  return FillupAI.ask(op, extra);
 }
 
 const panelSay = (where, text) => pageCall(where, 0, 'panel.say', [text]).catch(() => {});
@@ -146,13 +148,13 @@ const panelSay = (where, text) => pageCall(where, 0, 'panel.say', [text]).catch(
 // which names the saved detail that answers each one. Its answers are always
 // put in "to check". Skipped quietly unless the model is already downloaded.
 async function aiPass(where, report, profile) {
-  const unknown = report.items.filter((i) => i.status === 'none' && i.detail === 'Fillup does not know this question yet').slice(0, 20);
-  if (!unknown.length) return;
+  const unknown = report.items.filter((i) => i.status === 'none' && i.unknown).slice(0, 20);
+  if (!unknown.length || !(await aiReady())) return;
   const choices = FillupRules.aiChoices(profile);
   if (!choices.length) return;
   const st = await askAI('status');
   if (!st.supported || !st.downloaded) return;
-  await panelSay(where, `Asking your local AI about ${unknown.length} question${unknown.length === 1 ? '' : 's'} I did not know…`);
+  await panelSay(where, `Asking your local AI about ${unknown.length} question${unknown.length === 1 ? '' : 's'} Fillup did not know…`);
   let map;
   try {
     map = (await askAI('mapQuestions', { questions: unknown.map((i) => i.label), choices: choices.map((c) => ({ id: c.id, label: c.label })) })).map || [];
@@ -174,7 +176,7 @@ async function aiPass(where, report, profile) {
   if (filled) {
     await pageCall(where, 0, 'panel.update', [report, `Your local AI answered ${filled} more question${filled === 1 ? '' : 's'}. They are under "to check".`]).catch(() => {});
   } else {
-    await panelSay(where, 'Your local AI could not match the questions I did not know.');
+    await panelSay(where, 'Your local AI could not match the questions Fillup did not know to your profile.');
   }
 }
 
@@ -185,7 +187,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
     openAI().then(() => send({ ok: true }), (e) => send({ ok: false, error: String(e && e.message ? e.message : e) }));
     return true;
   }
-  if (msg.type === 'fillup-ai-event' && msg.event === 'idle') chrome.offscreen.closeDocument().catch(() => {});
+  if (msg.type === 'fillup-ai-event' && msg.event === 'idle' && chrome.offscreen) chrome.offscreen.closeDocument().catch(() => {});
 });
 
 // ---------- the report panel's buttons ----------
@@ -217,9 +219,10 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
         return out;
       }
       case 'draft': {
+        if (!(await aiReady())) return { ok: false, why: NO_MODEL };
         const st = await askAI('status');
         if (!st.supported) return { ok: false, why: st.reason };
-        if (!st.downloaded) return { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' };
+        if (!st.downloaded) return { ok: false, why: NO_MODEL };
         const r = await askAI('draft', { question: String(msg.question || ''), context: FillupRules.profileText(await Vault.getProfile()) });
         return r.text ? { ok: true, text: r.text } : { ok: false, why: 'The AI returned an empty draft. Try again.' };
       }
@@ -233,22 +236,27 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
       case 'learn': {
         const frames = await pageCall(where, 'all', 'collectTyped');
         const typed = frames.flatMap((f) => f.result || []);
-        const profile = await Vault.getProfile();
-        let saved = 0;
-        for (const t of typed) {
-          const q = FillupRules.norm(t.q);
-          if (!q) continue;
-          const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
-          if (old) {
-            if (old.a === t.a) continue;
-            old.a = t.a;
-          } else {
-            profile.custom.push({ q: t.q, a: t.a });
+        return editProfile(async () => {
+          const profile = await Vault.getProfile();
+          let saved = 0;
+          for (const t of typed) {
+            // The page controls these, so they pass the same checks as the profile page.
+            const rq = FillupSchema.check('answer.q', t.q), ra = FillupSchema.check('answer.a', t.a);
+            if (!rq.ok || !ra.ok || !rq.value || !ra.value) continue;
+            const q = FillupRules.norm(rq.value);
+            if (!q) continue;
+            const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
+            if (old) {
+              if (old.a === ra.value) continue;
+              old.a = ra.value;
+            } else {
+              profile.custom.push({ q: rq.value, a: ra.value });
+            }
+            saved++;
           }
-          saved++;
-        }
-        if (saved) await Vault.saveProfile(profile);
-        return { ok: true, saved };
+          if (saved) await saveProfile(profile);
+          return { ok: true, saved };
+        });
       }
       default:
         return { ok: false };
@@ -260,28 +268,45 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
 // An answer typed in the panel with "Remember" ticked. A field asking for a known
 // profile detail is saved as that detail, so every form gets it. Dates stay as
 // answers to the question, because forms ask for them in pieces.
-async function remember(msg, out) {
-  const profile = await Vault.getProfile();
-  const value = String(out.shown || msg.value).replace(/ \(the form shows an error here\)$/, '');
-  const area = { 'About you': 'personal', 'Contact and address': 'personal', Links: 'links',
-    'Voluntary disclosures': 'common', 'Application questions': 'common' }[FillupRules.category(msg.key || '')];
-  let said;
-  if (msg.key && area && !FillupRules.DATE_KEYS.has(msg.key) && msg.key !== 'fullName') {
-    // The same rules as the profile page: a wrong-looking value fills this page but is not saved.
-    profile[area] = profile[area] || {};
-    const rule = FillupSchema.ruleFor(msg.key);
-    const r = rule ? FillupSchema.check(rule, value, profile[area]) : { ok: true, value };
-    if (!r.ok) { out.notSaved = r.message; return null; }
-    profile[area][msg.key] = r.value;
-    said = FillupRules.friendly(msg.key);
-  } else {
-    const r = FillupSchema.check('answer.a', value);
-    if (!r.ok) { out.notSaved = r.message; return null; }
-    const q = FillupRules.norm(msg.label);
-    const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
-    if (old) old.a = r.value; else profile.custom.push({ q: msg.label.slice(0, 300), a: r.value });
-    said = 'answer';
-  }
+function remember(msg, out) {
+  return editProfile(async () => {
+    const profile = await Vault.getProfile();
+    const value = String(out.shown || msg.value).replace(/ \(the form shows an error here\)$/, '');
+    const area = { 'About you': 'personal', 'Contact and address': 'personal', Links: 'links',
+      'Voluntary disclosures': 'common', 'Application questions': 'common' }[FillupRules.category(msg.key || '')];
+    let said;
+    if (msg.key && area && !FillupRules.DATE_KEYS.has(msg.key) && msg.key !== 'fullName') {
+      // The same rules as the profile page: a wrong-looking value fills this page but is not saved.
+      profile[area] = profile[area] || {};
+      const rule = FillupSchema.ruleFor(msg.key);
+      const r = rule ? FillupSchema.check(rule, value, profile[area]) : { ok: true, value };
+      if (!r.ok) { out.notSaved = r.message; return null; }
+      profile[area][msg.key] = r.value;
+      said = FillupRules.friendly(msg.key);
+    } else {
+      const r = FillupSchema.check('answer.a', value);
+      if (!r.ok) { out.notSaved = r.message; return null; }
+      const q = FillupRules.norm(msg.label);
+      const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
+      if (old) old.a = r.value; else profile.custom.push({ q: msg.label.slice(0, 300), a: r.value });
+      said = 'answer';
+    }
+    await saveProfile(profile);
+    return said;
+  });
+}
+
+// Profile edits run one at a time, each on a fresh read, so two saves at once
+// can't overwrite each other.
+let profileEdits = Promise.resolve();
+function editProfile(fn) {
+  const done = profileEdits.then(fn);
+  profileEdits = done.catch(() => {});
+  return done;
+}
+
+// Saves, then tells an open profile page to show the new data.
+async function saveProfile(profile) {
   await Vault.saveProfile(profile);
-  return said;
+  chrome.runtime.sendMessage({ type: 'fillup-profile-changed' }).catch(() => {});
 }

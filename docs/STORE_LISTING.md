@@ -59,7 +59,7 @@ Everything to paste into the Chrome Web Store Developer Dashboard when publishin
 | `activeTab` | Reads and fills the form on the tab where the user clicks the Fillup icon, only after that click. |
 | `scripting` | Runs the form-filling script in that tab after the click. |
 | `storage` | Stores the user's encrypted profile and settings locally in the browser. |
-| `offscreen` | Runs the optional AI model in a hidden extension page on the user's computer. |
+| `offscreen` (optional) | Runs the optional AI model in a hidden extension page on the user's computer. Requested only when the user downloads the model. |
 
 **Remote code:** No. All code, including the AI model's WebAssembly program, ships in the package. The optional AI download fetches model weights, which are data.
 

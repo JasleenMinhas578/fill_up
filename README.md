@@ -50,7 +50,7 @@
 - Open `chrome://extensions` and turn on **Developer mode** (top right).
 - Click **Load unpacked** and choose the unzipped folder.
 
-**2. 📝 Set up.** Choose a passphrase, then let Fillup read your resume (PDF or Word), or type your details. A checklist shows what's next.
+**2. 📝 Set up.** Choose a passphrase, then let Fillup read your resume (PDF or Word), or skip that and fill it in by hand. A checklist shows what's next.
 
 **3. 🖱️ Fill.** Open a job application and click the Fillup icon, or press `Alt+Shift+F`. Check the highlighted answers, then submit it yourself.
 
@@ -74,7 +74,7 @@
 ## 🔒 Your data
 
 - **Stays on your computer:** encrypted in your browser with your passphrase.
-- **Never sent anywhere:** Fillup's own security policy blocks it from contacting any server. The one exception you choose: downloading the optional AI model's data.
+- **Never sent anywhere:** Fillup's own security policy blocks it from contacting any server. The one exception you choose: downloading the optional AI model's data, and Chrome asks your permission only when you do.
 - **Never submitted for you:** your details reach an employer only when you press their Submit button.
 
 Full details: [privacy policy](docs/PRIVACY.md).
@@ -97,7 +97,10 @@ Full details: [privacy policy](docs/PRIVACY.md).
 > Yes, completely free and open source.
 
 **🙋 I forgot my passphrase. What now?**
-> It can't be recovered, because nobody else has a copy. Use **Export backup** on the profile page now and then, so you can restore your details.
+> It can't be recovered, because nobody else has a copy. On the unlock screen, choose **Delete everything and start again** to set Fillup up fresh, then restore a backup if you have one. Use **Export backup** on the profile page now and then, so you always do.
+
+**🙋 How do I start over?**
+> Click the gear at the top right of the profile page, then **Delete everything and start again**. It erases your profile, resumes and saved answers from this browser and takes you back to choosing a passphrase.
 
 ## 🤝 Help make it better
 
@@ -123,11 +126,12 @@ Plain JavaScript on Manifest V3, with no build step: the folder you edit is the 
 | `lib/pdfjs/`, `lib/web-llm/`, `lib/models/` | Bundled libraries and the model's program files (Apache-2.0) |
 | `scripts/build.sh` | Builds the release zip |
 
-**Tests.** Install Playwright and its Chromium once, globally (`npm install -g playwright && playwright install chromium`), then run with `NODE_PATH="$(npm root -g)"`:
+**Tests.** Install Playwright and its Chromium once, globally (`npm install -g playwright@1.65.1 && playwright install chromium`), then run with `NODE_PATH="$(npm root -g)"`:
 
 ```
 node test/run.js           # rules, validation, resume reader, form fill, vault
 node test/extension.js     # the real extension: resume import, AI page
+node test/security.js      # attacks from a hostile job page
 node test/screenshots.js   # the test application end to end; refreshes docs/images
 ```
 
