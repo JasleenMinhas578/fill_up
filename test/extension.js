@@ -31,6 +31,7 @@ async function fresh(file, key) {
   for (let i = 0; i < 20 && !(await page.evaluate(() => document.activeElement.id === 'start-file')); i++) await page.keyboard.press('Tab');
   assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'start-file', 'Tab reaches "Choose resume"');
   assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('start-file').parentElement).outlineStyle), 'solid', 'focus ring shown');
+  await page.bringToFront();   // a file picker only opens in the active tab
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press(key)]);
   await chooser.setFiles(path.join(root, 'test', file));
   await page.waitForSelector('#app:not([hidden])', { timeout: 20000 });
