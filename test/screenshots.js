@@ -127,8 +127,8 @@ async function shot(page, name, opts) {
   await diagram.setViewportSize({ width: 1000, height: 400 });
   for (const mode of ['light', 'dark']) {
     const c = mode === 'light'
-      ? { bg: '#ffffff', card: '#f4f6fb', line: '#c9d0de', text: '#1d212b', muted: '#5d6577', ink: '#1f37a6' }
-      : { bg: '#0d1117', card: '#161b22', line: '#30363d', text: '#e6edf3', muted: '#9198a1', ink: '#a9b9ff' };
+      ? { bg: '#ffffff', card: '#f4f6fb', line: '#c9d0de', text: '#1d212b', muted: '#5d6577', ink: '#1f37a6', good: '#17744a', check: '#a87400' }
+      : { bg: '#0d1117', card: '#161b22', line: '#30363d', text: '#e6edf3', muted: '#9198a1', ink: '#a9b9ff', good: '#52c98f', check: '#f2c200' };
     const card = (title, sub, dot) => `<div class="card">${dot ? `<i style="background:${dot}"></i>` : ''}<div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div></div>`;
     await diagram.setContent(`<style>
       body { margin: 0; background: ${c.bg}; font-family: 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif; }
@@ -148,8 +148,8 @@ async function shot(page, name, opts) {
       <div class="card"><div><b>Is the answer</b><b>in your profile?</b></div></div>
       <div class="arrow">→</div>
       <div class="col">
-        <div><span class="tag">Yes</span>${card('Filled', 'outlined in green', '#1e8e5a')}</div>
-        <div><span class="tag">Probably</span>${card('Filled and flagged', 'for you to check', '#f2c200')}</div>
+        <div><span class="tag">Yes</span>${card('Filled', 'outlined in green', c.good)}</div>
+        <div><span class="tag">Probably</span>${card('Filled and flagged', 'for you to check', c.check)}</div>
         <div><span class="tag">No</span>${card('Left for you', 'with a box to answer', '#9aa1b3')}</div>
       </div>
       <div class="arrow">→</div>

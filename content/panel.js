@@ -8,20 +8,20 @@
     :host { all: initial; }
     .box {
       --bg: #ffffff; --text: #1d212b; --muted: #5d6577; --rule: #c3cad9; --soft: #e3e7f0; --line: #eef0f6; --tint: #f3f5fb;
-      --ink: #1f37a6; --ink-soft: #e8ecfb; --on-ink: #ffffff; --warn: #8a5a00; --good: #1e8e5a; --save: #fff8d6; --err: #b93426;
+      --ink: #1f37a6; --ink-soft: #e8ecfb; --on-ink: #ffffff; --warn: #8a5a00; --good: #17744a; --check: #a87400; --save: #fff8d6; --err: #b93426;
       --shadow: rgba(18, 28, 84, .28); --head: #1f37a6;
       color-scheme: light;
     }
     .box.dark {
       --bg: #1a1e28; --text: #e6e9f1; --muted: #a3abbe; --rule: #3b4459; --soft: #2c3345; --line: #262c3a; --tint: #222838;
-      --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --save: #383218; --err: #ff8f80;
+      --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --check: #f2c200; --save: #383218; --err: #ff8f80;
       --shadow: rgba(0, 0, 0, .55); --head: #23338a;
       color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
       .box.system {
         --bg: #1a1e28; --text: #e6e9f1; --muted: #a3abbe; --rule: #3b4459; --soft: #2c3345; --line: #262c3a; --tint: #222838;
-        --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --save: #383218; --err: #ff8f80;
+        --ink: #a9b9ff; --ink-soft: #283158; --on-ink: #11152b; --warn: #f2c46b; --good: #52c98f; --check: #f2c200; --save: #383218; --err: #ff8f80;
         --shadow: rgba(0, 0, 0, .55); --head: #23338a;
         color-scheme: dark;
       }
@@ -45,7 +45,8 @@
     .lead { padding: 14px 16px 4px; font-size: 15px; font-weight: 650; }
     .lead:focus { outline: 0; }
     .meter { display: flex; height: 8px; margin: 8px 16px 0; border-radius: 4px; overflow: hidden; background: var(--soft); }
-    .meter i { display: block; height: 100%; }
+    .meter i { display: block; box-sizing: border-box; height: 100%; }
+    .meter i:not(:last-child) { border-right: 2px solid var(--bg); }
     .next { padding: 8px 16px 12px; color: var(--muted); }
     .next a { color: var(--ink); font-weight: 600; }
 
@@ -172,9 +173,9 @@
     const groups = { check: [], none: [], filled: [] };
     for (const it of r.items) if (groups[it.status]) groups[it.status].push(it);
     const META = {
-      check: { label: 'to check', color: '#f2c200', how: 'I filled these, but a second pair of eyes helps. Click one to see it on the page, then tick it if it looks right.' },
-      none: { label: 'not filled', color: '#b93426', how: 'I left these for you rather than guess. Type an answer right here and press Fill, or click a question to jump to it.' },
-      filled: { label: 'filled', color: '#1e8e5a', how: 'These are done and outlined in green on the page. Click one to see it.' },
+      check: { label: 'to check', color: 'var(--check)', how: 'I filled these, but a second pair of eyes helps. Click one to see it on the page, then tick it if it looks right.' },
+      none: { label: 'not filled', color: 'var(--err)', how: 'I left these for you rather than guess. Type an answer right here and press Fill, or click a question to jump to it.' },
+      filled: { label: 'filled', color: 'var(--good)', how: 'These are done and outlined in green on the page. Click one to see it.' },
     };
     // A form in a frame from another site: link to it (http and https only).
     let frame = null;
@@ -322,9 +323,10 @@
     function draw() {
       const c = groups.check.length, n = groups.none.length, f = groups.filled.length, total = c + n + f;
       lead.textContent = total ? (n + c === 0 ? `All ${plural(total, 'field', 'fields')} filled` : `Filled ${f + c} of ${plural(total, 'field', 'fields')} for you`) : (r.already ? 'Every field here already has a value' : 'No form fields found on this page');
-      meter.replaceChildren(...[[f, '#1e8e5a'], [c, '#f2c200'], [n, 'transparent']].map(([count, color]) => {
+      // Empty parts are left out, so the 2px gaps only separate parts that are shown.
+      meter.replaceChildren(...[[f, 'var(--good)'], [c, 'var(--check)'], [n, 'transparent']].filter(([count]) => count).map(([count, color]) => {
         const i = el('i');
-        i.style.width = (total ? (count / total) * 100 : 0) + '%';
+        i.style.width = (count / total) * 100 + '%';
         i.style.background = color;
         return i;
       }));

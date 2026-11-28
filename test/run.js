@@ -7,6 +7,13 @@ const root = path.resolve(__dirname, '..');
 let pass = 0;
 const ok = (c, m) => { assert.ok(c, m); pass++; };
 const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); pass++; };
+// WCAG contrast ratio of two computed colours, "rgb(r, g, b)".
+const contrast = (a, b) => {
+  const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+};
 
 // ---- rules ----
 const key = (label, extra) => { const r = R.matchKey(Object.assign({ label: R.norm(label), attr: '', ac: [] }, extra)); return r && (r.ambiguous ? 'AMBIGUOUS' : r.key); };
@@ -260,6 +267,18 @@ let dbg = null;
   eq(await kp.evaluate(() => window.__shadow.getElementById('tab-check').textContent), '1to check');
   await kp.keyboard.press('Escape');
   eq(await kp.evaluate(() => [!!document.querySelector('div[data-fillup-panel]'), document.activeElement.id]), [false, 'before'], 'Escape closes it and focus goes back');
+  // the meter, swatches and "Right" meet AA contrast in both themes
+  for (const theme of ['light', 'dark']) {
+    const c = await kp.evaluate((theme) => {
+      const it = (fid, status) => ({ fid, frameId: 0, status, label: 'Q', detail: 'x' });
+      window.__fillupPanel.show({ items: [it(1, 'check'), it(2, 'none'), it(3, 'filled')], already: 0, theme });
+      const sh = window.__shadow, bg = (e) => getComputedStyle(e).backgroundColor;
+      return { box: bg(sh.querySelector('.box')), track: bg(sh.querySelector('.meter')), tint: bg(sh.querySelector('.tabs')),
+        parts: [...sh.querySelectorAll('.meter i, .sw')].map(bg).filter((x) => x !== 'rgba(0, 0, 0, 0)'), ok: getComputedStyle(sh.querySelector('.ok')).color };
+    }, theme);
+    for (const p of c.parts) ok(Math.min(contrast(p, c.box), contrast(p, c.track), contrast(p, c.tint)) >= 3, `${theme}: ${p} has 3:1 against the panel`);
+    ok(contrast(c.ok, c.box) >= 4.5, `${theme}: "Right" text has 4.5:1`);
+  }
   await kp.close();
 
   // ---- vault and profile page ----
@@ -290,6 +309,17 @@ let dbg = null;
   await op.waitForSelector('#start:not([hidden])');   // a new, empty profile offers the resume start
   await op.click('#start-manual');
   await op.waitForSelector('#app:not([hidden])');
+  // a field's underline stands out from the sheet (3:1) in both themes
+  for (const theme of ['light', 'dark']) {
+    const [line, sheet] = await op.evaluate(async (t) => {
+      await FillupTheme.set(t);
+      await new Promise((r) => setTimeout(r, 300));   // let the colour transition finish
+      const i = document.querySelector('#sections input[type=text]');
+      return [getComputedStyle(i).borderBottomColor, getComputedStyle(i.closest('section')).backgroundColor];
+    }, theme);
+    ok(contrast(line, sheet) >= 3, `${theme}: field underline ${line} on ${sheet}`);
+  }
+  await op.evaluate(() => FillupTheme.set('system'));
   const first = op.locator('section', { hasText: 'Personal details' }).locator('input').first();
   await first.fill('Asha');
   await op.locator('section', { hasText: 'Common questions' }).locator('select').first().selectOption('Yes');
