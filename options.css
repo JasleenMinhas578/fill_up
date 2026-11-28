@@ -28,7 +28,8 @@ html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--paper); color: var(--text); font: 15px/1.5 var(--font); }
 
 .shell { display: grid; grid-template-columns: 232px minmax(0, 760px); gap: 56px; max-width: 1096px; margin: 0 auto; padding: 44px 24px 96px; }
-.rail { position: sticky; top: 44px; align-self: start; }
+/* The rail scrolls on its own when the window is too short to show all of it. */
+.rail { position: sticky; top: 44px; align-self: start; max-height: calc(100vh - 44px); overflow-y: auto; padding-bottom: 24px; }
 .wordmark { margin: 0; font-size: 38px; font-weight: 700; letter-spacing: -0.025em; line-height: 1; color: var(--ink); }
 .wordmark::after { content: ""; display: block; width: 76px; height: 9px; margin-top: 7px; background: var(--mark); border-radius: 1px; transform: rotate(-1.2deg); }
 .tag { margin: 18px 0 26px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
@@ -148,6 +149,10 @@ button.chip { padding: 4px 11px; border-radius: 999px; font-size: 13.5px; font-w
 .idea-group h3 { margin: 0; font-size: 15px; font-weight: 650; }
 #sections > section > p[role="status"]:not(.hint) { margin: 14px 0 0; font-weight: 550; }
 .bar button { padding: 6px 13px; }
+.menu { position: relative; }
+.bar #settings { padding: 6px; }
+#settings:hover, #settings[aria-expanded="true"] { color: var(--text); }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; padding: 6px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); white-space: nowrap; }
 
 /* Appearance switch: System, Light, Dark. */
 .appearance { margin-top: 28px; }

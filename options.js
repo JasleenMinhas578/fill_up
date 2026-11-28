@@ -2,7 +2,9 @@
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  const ICONS = { trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'] };
+  const ICONS = {
+    gear: ['M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6', 'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14', 'M12 3v2', 'M12 19v2', 'M3 12h2', 'M19 12h2', 'M5.6 5.6l1.4 1.4', 'M17 17l1.4 1.4', 'M5.6 18.4l1.4-1.4', 'M17 7l1.4-1.4'],
+    trash: ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3'] };
   function icon(name) {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -126,7 +128,6 @@
     $('pass2').required = create;
     $('gate-restore').hidden = !create;
     $('gate-forgot').hidden = create;
-    $('rail-erase').hidden = true;
     $('gate-go').textContent = create ? 'Continue' : 'Unlock';
     $('pass-hint').textContent = '';
     $('pass-hint').hidden = !create;
@@ -144,6 +145,14 @@
   }
   $('gate-erase').addEventListener('click', eraseAll);
   $('erase').addEventListener('click', eraseAll);
+
+  // Settings menu at the top right: opens on click, closes on Escape or a click elsewhere.
+  const menuBtn = $('settings'), menu = $('settings-menu');
+  menuBtn.append(icon('gear'));
+  const openMenu = (on) => { menu.hidden = !on; menuBtn.setAttribute('aria-expanded', String(on)); };
+  menuBtn.addEventListener('click', () => { openMenu(menu.hidden); if (!menu.hidden) menu.querySelector('button').focus(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) openMenu(false); });
+  menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { openMenu(false); menuBtn.focus(); } });
 
   $('gate-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -796,7 +805,6 @@
     knownAnswers = new Set(profile.custom.map((c) => c.q));
     const empty = !profile.started && !Object.values(profile.personal).some(Boolean) && !profile.education.length && !profile.experience.length;
     if (empty) { startScreen(); return; }
-    $('rail-erase').hidden = false;
     steps(null);
     $('gate').hidden = true;
     $('start').hidden = true;

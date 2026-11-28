@@ -549,9 +549,14 @@ let dbg = null;
   eq(upgraded, 'Asha');
 
   // "Delete everything" from the unlock screen (a forgotten passphrase) starts setup again
-  ok(!(await op.locator('#erase').isHidden()), 'Delete everything is in the left column');
+  ok(await op.locator('#erase').isHidden(), 'Delete everything waits in the settings menu');
+  await op.click('#settings');
+  eq([await op.getAttribute('#settings', 'aria-expanded'), await op.evaluate(() => document.activeElement.id)], ['true', 'erase'], 'menu opens with focus on its item');
+  await op.keyboard.press('Escape');
+  eq([await op.locator('#erase').isHidden(), await op.evaluate(() => document.activeElement.id)], [true, 'settings'], 'Escape closes the menu');
+  eq(await op.evaluate(() => { const r = document.querySelector('.rail'); return getComputedStyle(r).overflowY; }), 'auto', 'the left column scrolls on short windows');
   await op.evaluate(() => Vault.lock()); await op.reload(); await op.waitForSelector('#gate:not([hidden])');
-  ok(await op.locator('#erase').isHidden(), 'not in the left column while locked');
+  ok(await op.locator('#settings').isHidden(), 'no settings menu while locked');
   ok(!(await op.locator('#gate-forgot').isHidden()), 'forgot-passphrase link on the unlock screen');
   op.once('dialog', (d) => d.dismiss()); await op.click('#gate-erase');
   eq((await op.evaluate(() => Vault.status())).exists, true, 'cancelling keeps everything');
@@ -564,9 +569,9 @@ let dbg = null;
   ok(!(await op.locator('#start-manual').isHidden()), 'setup can skip the resume');
   await op.click('#start-manual'); await op.waitForSelector('#app:not([hidden])');
   eq(await first.inputValue(), '', 'the new profile starts empty');
-  op.once('dialog', (d) => d.accept()); await op.click('#erase');
+  await op.click('#settings'); op.once('dialog', (d) => d.accept()); await op.click('#erase');
   await op.waitForFunction(() => document.getElementById('gate-title').textContent === 'Welcome to Fillup');
-  eq((await op.evaluate(() => Vault.status())).exists, false, 'the left-column button erases too');
+  eq((await op.evaluate(() => Vault.status())).exists, false, 'the settings menu erases too');
   await oldCtx.close();
 
   eq(requests, [], 'no network requests');

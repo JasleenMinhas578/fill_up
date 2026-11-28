@@ -15,7 +15,6 @@
       <p class="tag">Your details stay in this browser, encrypted. Fillup never submits a form and never sends anything anywhere.</p>
       <nav id="nav" aria-label="Profile sections"></nav>
       <div class="appearance"><p>Appearance</p><div id="theme-slot"></div></div>
-      <div id="rail-erase" class="appearance" hidden><p>Start over</p><button id="erase" type="button" class="danger">Delete everything and start again</button></div>
     </aside>
     <main>
       <ol id="setup-steps" class="steps" aria-label="Setup" hidden>
@@ -58,6 +57,12 @@
           <button id="ai-free" type="button" title="Unloads the AI model to give memory back. It reloads when you next use it." hidden>Free AI memory</button>
           <button id="save" type="button" title="Fillup also saves by itself as you type">Save</button>
           <button id="lock" type="button" title="Locks your profile until you enter your passphrase again">Lock</button>
+          <div class="menu">
+            <button id="settings" type="button" class="icon-btn" title="Settings" aria-label="Settings" aria-haspopup="true" aria-expanded="false" aria-controls="settings-menu"></button>
+            <div id="settings-menu" class="menu-pop" hidden>
+              <button id="erase" type="button" class="danger">Delete everything and start again</button>
+            </div>
+          </div>
         </div>
         <div id="sections"></div>
       </div>
