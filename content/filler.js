@@ -120,7 +120,10 @@
   // trap fields (pushed off screen, transparent, one pixel wide, clipped away
   // or covered by another element) to collect details the visible form never
   // asked for; those are left alone.
-  function visible(el) {
+  const visible = (el) => drawn(el) && !covered(el);
+
+  // Drawn on the page at all, ignoring anything placed on top of it.
+  function drawn(el) {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return false;
     const pageW = Math.max(document.documentElement.scrollWidth, innerWidth);
@@ -143,7 +146,7 @@
       if (/hidden|clip/.test(cs.overflowY)) { top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); }
       if (right - left < 4 || bottom - top < 4) return false;
     }
-    return !covered(el, r);
+    return true;
   }
 
   // The screen-reader-only pattern: clip or clip-path cuts the element down to nothing.
@@ -169,7 +172,8 @@
   // Is another element sitting on top of the field? Only checked when its centre
   // is on screen: elementFromPoint sees nothing off screen, and most fields on a
   // long form are below the fold.
-  function covered(el, r) {
+  function covered(el) {
+    const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
     const root = el.getRootNode();
@@ -209,6 +213,8 @@
     fire(el);
   }
 
+  // A field under a cookie banner or pop-up is listed, never filled, and has no answer box in the panel.
+  const HIDDEN = 'Hidden behind something on the page: close it, then click Fillup again';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const EMPTY_CHOICE = /^(select|choose|please|pick|search|none$|--)/i;
   const NEVER_CLICK = /\b(submit|apply|next|continue|save|send|finish|confirm|sign|pay|delete|remove)\b/i;
@@ -398,16 +404,17 @@
 
       // Dropdowns built from divs and buttons differ on every site.
       if (!native) {
-        if (seenCustom.has(el) || !visible(el)) continue;
+        if (seenCustom.has(el) || !drawn(el)) continue;
         // A wrapper around a visible native control is handled as that control.
         const inner = [...el.querySelectorAll(NATIVE)];
-        if (inner.some((n) => n.type !== 'hidden' && visible(n))) continue;
+        if (inner.some((n) => n.type !== 'hidden' && drawn(n))) continue;
         el.querySelectorAll(TRIGGER).forEach((n) => seenCustom.add(n));
         inner.forEach((n) => handledNative.add(n));   // the widget's own hidden field
         // Language pickers and account menus in the page header are not part of the form.
         if (el.closest('header,nav,footer,[role="banner"],[role="navigation"],[role="menubar"],[role="menu"]')) continue;
         const lab = inner.map(labelFor).find(Boolean) || labelFor(el) || '';
         if (!lab) continue;
+        if (covered(el)) { add(el, 'hint', lab, 'none', HIDDEN); continue; }
         const shown = labelText(el);
         if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) {
           decide(describe(el, lab));   // even when skipped, so job 2 still gets job 2's data
@@ -493,6 +500,7 @@
       // A hidden <select> usually sits behind a styled dropdown. If no clickable
       // widget was found for it, set the hidden list itself and ask for a check.
       let hiddenList = false;
+      if (drawn(el) && covered(el)) { add(el, 'hint', rawLabel || el.name, 'none', HIDDEN); continue; }
       if (!visible(el)) {
         if (handledNative.has(el) || tag !== 'SELECT' || el.options.length < 2) continue;
         let box = el.parentElement, shownBox = null;
