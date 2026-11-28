@@ -354,6 +354,12 @@ let dbg = null;
   ok((await op.locator('#s-personal .field-error').first().textContent()).includes('letters only'), 'name error shown');
   await op.waitForFunction(() => document.getElementById('saved').textContent.includes('marked in red'));
   eq((await op.evaluate(() => Vault.getProfile())).personal.firstName, 'Asha');
+  // a stored profile missing whole sections still opens: getProfile fills in the blanks
+  const full = await op.evaluate(async () => { const p = await Vault.getProfile(); await Vault.saveProfile({ started: true, personal: p.personal }); return p; });
+  await op.reload(); await op.waitForSelector('#app:not([hidden])');
+  eq(await first.inputValue(), 'Asha');
+  await op.evaluate((p) => Vault.saveProfile(p), full);
+  await op.reload(); await op.waitForSelector('#app:not([hidden])');
   await first.fill('Asha');
   await first.blur();
   await op.waitForFunction(() => /^Saved \d/.test(document.getElementById('saved').textContent));

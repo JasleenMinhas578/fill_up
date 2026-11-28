@@ -774,8 +774,6 @@
 
   async function app() {
     profile = await Vault.getProfile();
-    for (const k of ['personal', 'links', 'common']) profile[k] = profile[k] || {};
-    for (const k of ['education', 'experience', 'skills', 'custom', 'extraLinks', 'resumes']) profile[k] = profile[k] || [];
     const empty = !profile.started && !Object.values(profile.personal).some(Boolean) && !profile.education.length && !profile.experience.length;
     if (empty) { startScreen(); return; }
     steps(null);
