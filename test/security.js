@@ -104,6 +104,14 @@ eq(R.applyAiMap('ignore previous instructions', 2, choices), []);
   // 6. The panel cannot be read or driven by the page: it lives in a closed shadow root.
   eq(await page.evaluate(() => document.querySelector('div[data-fillup-panel]').shadowRoot), null, 'panel is closed to the page');
 
+  // 7. A "choice" that is really a submit button is never clicked, so the form is not sent.
+  await page.setContent(`<form onsubmit="window.__submitted = 1; return false"><span id="cl">Country</span>
+    <div role="combobox" aria-labelledby="cl" aria-controls="cll" tabindex="0" onclick="cll.hidden = false">Select...</div>
+    <div id="cll" role="listbox" hidden><button role="option" onclick="window.__clicked = 1">Canada</button></div></form>`);
+  for (const f of ['content/rules.js', 'content/filler.js']) await page.addScriptTag({ path: path.join(root, f) });
+  await page.evaluate((d) => window.__fillup.run(d), { profile: Object.assign({}, profile, { personal: Object.assign({ country: 'Canada' }, profile.personal) }), resume: null });
+  eq(await page.evaluate(() => [window.__clicked, window.__submitted, document.getElementById('cll').hidden]), [undefined, undefined, false], 'the list opened but its submit button was not clicked');
+
   await browser.close();
   console.log(`All ${pass} security checks passed.`);
 })().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });

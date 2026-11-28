@@ -257,6 +257,8 @@
     const isOption = el.getAttribute('role') === 'option';
     const isTrigger = el.matches(TRIGGER);
     if (!isRadio && !isOption && !isTrigger) return false;
+    // A choice that is really a submit button or a link away is never clicked.
+    if (isOption && el.matches('button:not([type=button]),input[type=submit],input[type=image],a[href]:not([href^="#"])')) return false;
     if (isTrigger) {
       if (el.tagName === 'BUTTON' && el.type === 'submit' && el.form) return false;
       if (NEVER_CLICK.test(el.getAttribute('aria-label') || '') || el.matches('[type="submit"]')) return false;
