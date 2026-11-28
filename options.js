@@ -146,13 +146,22 @@
   $('gate-erase').addEventListener('click', eraseAll);
   $('erase').addEventListener('click', eraseAll);
 
-  // A value too long for its box shows in full as a tooltip on hover.
+  // A value too long for its box shows in full on hover, straight away (a native
+  // title tooltip waits about a second).
+  const tip = h('div', { class: 'tip', 'aria-hidden': 'true', hidden: true });
+  document.body.append(tip);
   $('app').addEventListener('mouseover', (e) => {
     const el = e.target;
-    if (!el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file])')) return;
-    if (el.value && el.scrollWidth > el.clientWidth) el.title = el.value;
-    else el.removeAttribute('title');
+    tip.hidden = true;
+    if (!el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file])') || !el.value || el.scrollWidth <= el.clientWidth) return;
+    const r = el.getBoundingClientRect();
+    tip.textContent = el.value;
+    tip.hidden = false;
+    tip.style.left = Math.max(4, Math.min(r.left, innerWidth - tip.offsetWidth - 4)) + 'px';
+    // Below the field, or above it when there is no room left at the bottom of the window.
+    tip.style.top = (r.bottom + 4 + tip.offsetHeight > innerHeight ? r.top - 4 - tip.offsetHeight : r.bottom + 4) + 'px';
   });
+  for (const ev of ['mouseout', 'input', 'scroll']) addEventListener(ev, () => { tip.hidden = true; }, true);
 
   // Settings menu at the top right: opens on click, closes on Escape or a click elsewhere.
   const menuBtn = $('settings'), menu = $('settings-menu');

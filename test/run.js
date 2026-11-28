@@ -551,8 +551,9 @@ let dbg = null;
   // "Delete everything" from the unlock screen (a forgotten passphrase) starts setup again
   const tipFor = async (value) => {
     const box = op.locator('#s-links input[type=url]').first();
-    await box.fill(value); await box.hover();
-    return box.getAttribute('title');
+    await box.fill(value); await box.scrollIntoViewIfNeeded(); await op.evaluate(() => new Promise(requestAnimationFrame));
+    await box.hover();
+    return op.evaluate(() => { const t = document.querySelector('.tip'); return t.hidden ? null : t.textContent; });
   };
   eq(await tipFor('https://linkedin.com/in/someone-with-a-very-long-profile-address-that-cannot-fit'), 'https://linkedin.com/in/someone-with-a-very-long-profile-address-that-cannot-fit', 'a cut-off value shows in full on hover');
   await op.mouse.move(0, 0);

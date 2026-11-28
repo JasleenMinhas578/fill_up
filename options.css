@@ -150,6 +150,7 @@ button.chip { padding: 4px 11px; border-radius: 999px; font-size: 13.5px; font-w
 #sections > section > p[role="status"]:not(.hint) { margin: 14px 0 0; font-weight: 550; }
 .bar button { padding: 6px 13px; }
 .menu { position: relative; }
+.tip { position: fixed; z-index: 20; max-width: min(560px, 90vw); padding: 6px 10px; background: var(--text); color: var(--sheet); border-radius: 4px; font-size: 13px; overflow-wrap: anywhere; pointer-events: none; }
 .bar #settings { padding: 6px; }
 #settings:hover, #settings[aria-expanded="true"] { color: var(--text); }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; padding: 6px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); white-space: nowrap; }
