@@ -286,7 +286,8 @@
     const close = () => {
       for (const t of [document.activeElement, el]) if (t) t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     };
-    if (!opts.length) { close(); return { why: 'Could not open this dropdown: choose it yourself' }; }
+    // Escape clears what was typed in a search box (react-select, Places), so only send it to one whose list opened.
+    if (!opts.length) { if (el.tagName !== 'INPUT') close(); return { why: 'Could not open this dropdown: choose it yourself' }; }
     const texts = opts.map((o) => clean(o.textContent));
     const mo = R.matchAnswer(value, texts, key);
     if (!mo) {

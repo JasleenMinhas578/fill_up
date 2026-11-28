@@ -219,6 +219,10 @@ let dbg = null;
       l.addEventListener('click', (e) => { c.value = e.target.textContent; l.hidden = true; });</script>`);
   const cyRep = await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq([await val('cy'), cyRep.items[0].detail], ["St. John's, NL", "St. John's, NL"]);
+  // a search box whose list never opens keeps what was typed: Escape would clear it, as react-select does
+  await page.setContent(`<label for="cy">City</label><input id="cy" role="combobox" aria-autocomplete="list" onkeydown="if (event.key === 'Escape') this.value = ''">`);
+  await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
+  eq(await val('cy'), "St. John's");
   // fields inside an open shadow root are filled; a page without chrome.dom cannot reach closed ones
   await page.setContent(`<div id="sho"></div><div id="shc"></div>
     <script>sho.attachShadow({ mode: 'open' }).innerHTML = '<label>Email <input id="se"></label>';
