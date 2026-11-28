@@ -26,7 +26,7 @@ html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--font); }
 
 .ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 24px; background: var(--ribbon); color: var(--ribbon-text); font-size: 14px; }
-.ribbon p { flex: 1 1 380px; margin: 0; }
+.ribbon p { flex: 1 1 380px; max-width: 640px; margin: 0; }   /* wraps before the Fillup panel at the top right */
 .ribbon-btn { padding: 6px 14px; border: 0; border-radius: 999px; background: #1f37a6; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .ribbon-btn:hover { filter: brightness(1.12); }
 kbd { padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font: inherit; font-size: 12px; opacity: .85; }
