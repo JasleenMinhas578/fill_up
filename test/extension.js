@@ -199,6 +199,14 @@ async function fresh(file, key) {
   // a form inside a frame from the same site is filled too
   const fp = await fillSite('https://jobs.test/frame');
   assert.strictEqual(await fp.frames().find((f) => f.url().endsWith('/form')).inputValue('#e'), 'asha.rao@example.com');
+  // on a page Chrome protects, the icon opens the profile instead
+  await t.page.close();   // Chrome would only switch to an open profile tab
+  const bp = await t.ctx.newPage();
+  await bp.goto('chrome://version');
+  const { targetInfos: tabs } = await cdp.send('Target.getTargets', { filter: [{ type: 'tab' }] });
+  const opened = t.ctx.waitForEvent('page', (pg) => pg.url().endsWith('/options.html'));
+  await cdp.send('Extensions.triggerAction', { id: sw.url().split('/')[2], targetId: tabs.find((x) => x.url.startsWith('chrome://version')).targetId });
+  await opened;
   await t.ctx.close();
 
   t = await fresh('sample-resume.docx', 'Space');

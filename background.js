@@ -89,7 +89,10 @@ async function fill(where) {
       await loadScripts(where, 0, files);
       frames = await pageCall(where, 0, 'run', [data]);
     } catch (e2) {
+      // Browser pages (chrome://, the Web Store) can't be filled: open the profile
+      // instead, so the click still leads somewhere.
       flag(where.id, 'Fillup cannot run on this page');
+      chrome.runtime.openOptionsPage();
       return;
     }
   }
