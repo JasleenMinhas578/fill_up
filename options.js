@@ -146,6 +146,14 @@
   $('gate-erase').addEventListener('click', eraseAll);
   $('erase').addEventListener('click', eraseAll);
 
+  // A value too long for its box shows in full as a tooltip on hover.
+  $('app').addEventListener('mouseover', (e) => {
+    const el = e.target;
+    if (!el.matches('input:not([type=checkbox]):not([type=radio]):not([type=file])')) return;
+    if (el.value && el.scrollWidth > el.clientWidth) el.title = el.value;
+    else el.removeAttribute('title');
+  });
+
   // Settings menu at the top right: opens on click, closes on Escape or a click elsewhere.
   const menuBtn = $('settings'), menu = $('settings-menu');
   menuBtn.append(icon('gear'));

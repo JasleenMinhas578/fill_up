@@ -549,6 +549,15 @@ let dbg = null;
   eq(upgraded, 'Asha');
 
   // "Delete everything" from the unlock screen (a forgotten passphrase) starts setup again
+  const tipFor = async (value) => {
+    const box = op.locator('#s-links input[type=url]').first();
+    await box.fill(value); await box.hover();
+    return box.getAttribute('title');
+  };
+  eq(await tipFor('https://linkedin.com/in/someone-with-a-very-long-profile-address-that-cannot-fit'), 'https://linkedin.com/in/someone-with-a-very-long-profile-address-that-cannot-fit', 'a cut-off value shows in full on hover');
+  await op.mouse.move(0, 0);
+  eq(await tipFor('https://linkedin.com/in/a'), null, 'no tooltip when the value fits');
+  await op.locator('#s-links input[type=url]').first().fill('');
   ok(await op.locator('#erase').isHidden(), 'Delete everything waits in the settings menu');
   await op.click('#settings');
   eq([await op.getAttribute('#settings', 'aria-expanded'), await op.evaluate(() => document.activeElement.id)], ['true', 'erase'], 'menu opens with focus on its item');
