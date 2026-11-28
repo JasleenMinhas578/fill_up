@@ -119,6 +119,10 @@ async function fresh(file, key) {
   await pr.click('#practice-fill');
   await pr.waitForTimeout(1000);
   assert.strictEqual(await offscreenPages(), 0, 'no AI page before the model is downloaded');
+  // the background asks the AI page through the same retry helper as the profile page
+  const st = await sw.evaluate(() => askAI('status'));
+  assert.deepStrictEqual([st.ok, st.downloaded], [true, false]);
+  await sw.evaluate(() => chrome.offscreen.closeDocument());
   await sw.evaluate(() => chrome.permissions.remove({ permissions: ['offscreen'] }));
   await t.ctx.close();
 

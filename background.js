@@ -2,7 +2,7 @@
 // and relays the report panel's buttons. It has no network code. The optional AI
 // model lives in a hidden page (offscreen.html), which is the only part that
 // downloads anything.
-importScripts('lib/vault.js', 'content/rules.js', 'lib/zod.js', 'lib/schema.js');
+importScripts('lib/vault.js', 'content/rules.js', 'lib/zod.js', 'lib/schema.js', 'lib/ai-client.js');
 
 const PRACTICE = chrome.runtime.getURL('practice/index.html');
 const isPractice = (url) => !!url && url.startsWith(PRACTICE);
@@ -135,17 +135,7 @@ async function openAI() {
 
 async function askAI(op, extra) {
   await openAI();
-  for (let i = 0; ; i++) {
-    try {
-      const r = await chrome.runtime.sendMessage(Object.assign({ type: 'fillup-ai', target: 'offscreen', op }, extra || {}));
-      if (!r) throw new Error('No answer from the AI page.');
-      if (!r.ok) throw Object.assign(new Error(r.error || 'The AI model failed.'), { final: true });
-      return r;
-    } catch (e) {
-      if (e.final || i >= 15) throw e;
-      await new Promise((res) => setTimeout(res, 200));
-    }
-  }
+  return FillupAI.ask(op, extra);
 }
 
 const panelSay = (where, text) => pageCall(where, 0, 'panel.say', [text]).catch(() => {});
