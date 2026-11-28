@@ -275,12 +275,14 @@
     ev.target.value = '';
     if (!f) return;
     const msg = $('start-msg');
+    msg.className = 'hint';
     msg.textContent = 'Reading your resume on this computer…';
     try {
       await importResume(f);
       msg.textContent = '';
       await app();
     } catch (e) {
+      msg.className = 'error';
       msg.textContent = e.message || 'That file could not be read.';
     }
   });

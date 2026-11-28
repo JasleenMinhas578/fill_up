@@ -314,6 +314,11 @@ let dbg = null;
   ok((await op.textContent('#gate-error')).includes('do not match'));
   await op.fill('#pass2', 'correct horse'); await op.click('#gate-go');
   await op.waitForSelector('#start:not([hidden])');   // a new, empty profile offers the resume start
+  eq(await op.evaluate(() => document.getElementById(document.getElementById('stay').getAttribute('aria-describedby')).textContent.includes('Anyone who can use this computer')), true, 'the risk of staying unlocked is shown and tied to the box');
+  eq(await op.getAttribute('#start-msg', 'class'), 'hint');
+  await op.setInputFiles('#start-file', { name: 'cv.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a docx') });
+  await op.waitForFunction(() => document.getElementById('start-msg').className === 'error');
+  ok((await op.textContent('#start-msg')).length > 5, 'a resume that cannot be read shows an error');
   await op.click('#start-manual');
   await op.waitForSelector('#app:not([hidden])');
   // a field's underline stands out from the sheet (3:1) in both themes

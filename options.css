@@ -107,6 +107,7 @@ button.danger:hover { background: transparent; text-decoration: underline; }
 #gate { max-width: 460px; padding: 34px 40px 30px; }
 #gate form { display: grid; gap: 20px; margin-top: 22px; }
 #gate-restore { margin-top: 22px; }
+#stay-hint { padding-left: 30px; }   /* lines up with the checkbox label */
 
 @media (max-width: 880px) {
   .shell { grid-template-columns: 1fr; gap: 22px; padding-top: 28px; }

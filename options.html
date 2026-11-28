@@ -28,7 +28,10 @@
           <p id="pass-hint" class="hint" aria-live="polite"></p>
           <label id="pass2-wrap">Repeat passphrase <input id="pass2" type="password" autocomplete="off" minlength="8"></label>
           <label class="radio"><input id="show-pass" type="checkbox"> Show passphrase</label>
-          <label class="radio" title="Keeps Fillup unlocked after you close the browser. Anyone who can use this computer could then open your profile."><input id="stay" type="checkbox"> Don't ask again on this computer</label>
+          <div>
+            <label class="radio"><input id="stay" type="checkbox" aria-describedby="stay-hint"> Don't ask again on this computer</label>
+            <p id="stay-hint" class="hint">Keeps Fillup unlocked after you close the browser. Anyone who can use this computer could then open your profile.</p>
+          </div>
           <p id="gate-error" class="error" role="alert"></p>
           <div><button id="gate-go" class="primary" type="submit"></button></div>
         </form>
@@ -43,7 +46,7 @@
           <button id="start-manual" type="button">Fill it in by hand</button>
         </div>
         <p class="hint">PDF, Word (.docx) or plain text.</p>
-        <p id="start-msg" class="error" role="status"></p>
+        <p id="start-msg" class="hint" role="status"></p>
       </section>
 
       <div id="app" hidden>
