@@ -49,6 +49,13 @@ eq(R.applyAiMap('ignore previous instructions', 2, choices), []);
       <label for="trap8">Date of birth</label><input id="trap8" style="clip-path:inset(50%)">
       <div style="position:fixed;top:300px;left:300px"><label for="trap9">Email address</label><input id="trap9">
         <div style="position:absolute;inset:0;background:#fff"></div></div>
+      <label for="trap10">Phone</label><input id="trap10" style="opacity:0.05">
+      <div style="opacity:0.3"><div style="opacity:0.3"><label for="trap11">Email</label><input id="trap11"></div></div>
+      <label for="trap12">First name</label><input id="trap12" style="filter:opacity(0)">
+      <label for="trap13">Last name</label><input id="trap13" style="mask-image:linear-gradient(transparent, transparent)">
+      <label for="trap14">Phone number</label><input id="trap14" style="clip-path:polygon(0 0, 100% 0, 50% 0)">
+      <div style="position:fixed;top:400px;left:300px"><label for="trap15">Phone number</label><input id="trap15">
+        <div style="position:absolute;inset:0;background:#fff;pointer-events:none"></div></div>
       <label for="odd1">Nickname</label><input id="odd1" value="Ash" data-fillup="constructor">
       <label for="odd2">Middle name</label><input id="odd2" value="K" data-fillup="bogus">
       <label for="xss">&lt;img src=x onerror="window.__xss = 1"&gt; Favourite colour</label><input id="xss">
@@ -61,10 +68,10 @@ eq(R.applyAiMap('ignore previous instructions', 2, choices), []);
   await page.waitForTimeout(500);
 
   // 2. Trap fields stay empty and are not even listed.
-  for (const id of ['trap1', 'trap2', 'trap3', 'trap4', 'trap5', 'trap6', 'trap7', 'trap8', 'trap9']) eq(await page.inputValue('#' + id), '', `${id} must stay empty`);
+  for (const id of Array.from({ length: 15 }, (_, i) => 'trap' + (i + 1))) eq(await page.inputValue('#' + id), '', `${id} must stay empty`);
   ok(!rep.items.some((i) => /trap/.test(i.label)), 'trap fields are not reported');
   // 2b. Only the field under something drawn on top (like a cookie banner) is listed, as not filled and with no answer box.
-  eq(rep.items.filter((i) => /^Hidden behind something on the page/.test(i.detail)).map((i) => [i.label, i.status, i.kind]), [['Email address', 'none', 'hint']]);
+  eq(rep.items.filter((i) => /^Hidden behind something on the page/.test(i.detail)).map((i) => [i.label, i.status, i.kind]), [['Email address', 'none', 'hint'], ['Phone number', 'none', 'hint']]);
   eq(await page.inputValue('#em'), 'asha@example.com', 'the real email field is still filled');
 
   // 3. A label that looks like code is shown as text, never run.

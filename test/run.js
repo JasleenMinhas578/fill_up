@@ -116,6 +116,7 @@ let dbg = null;
   const rep = await page.evaluate(async (d) => { const r = await window.__fillup.run(d); window.__fillupPanel.show(r); return r; }, { profile, resume });
   const val = (id) => page.$eval('#' + id, (e) => (e.tagName === 'SELECT' ? e.options[e.selectedIndex].text : e.value));
   const item = (re) => rep.items.find((i) => re.test(i.label));
+  eq(rep.items.filter((i) => /^Hidden behind/.test(i.detail)).map((i) => i.label), [], 'nothing on the practice form counts as hidden');
   eq(await val('fn'), 'Asha'); eq(await page.$eval('[name=lastName]', (e) => e.value), 'Rao');
   eq(await val('em'), 'asha@example.com'); eq(await val('ph'), '7095550100', 'phone reformatted after the form rejected it'); ok(/reformatted/.test(item(/Phone number/).detail));
   eq(await page.textContent('#pt'), 'Newfoundland and Labrador'); eq(await page.$eval('#pt-list', (e) => e.hidden), true);

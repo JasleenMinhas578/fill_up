@@ -129,10 +129,15 @@
     const pageW = Math.max(document.documentElement.scrollWidth, innerWidth);
     const pageH = Math.max(document.documentElement.scrollHeight, innerHeight);
     if (r.right + scrollX <= 0 || r.bottom + scrollY <= 0 || r.left + scrollX >= pageW || r.top + scrollY >= pageH) return false;
-    let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+    let left = r.left, top = r.top, right = r.right, bottom = r.bottom, alpha = 1;
     for (let n = el; n && n.nodeType === 1; n = n.parentElement || n.getRootNode().host) {
       const cs = getComputedStyle(n);
-      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || Number(cs.opacity) === 0) return false;
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return false;
+      // Opacity multiplies down the tree, and filter: opacity() fades the same way.
+      alpha *= Number(cs.opacity);
+      for (const m of cs.filter.matchAll(/opacity\(([\d.]+)(%?)\)/g)) alpha *= m[2] ? m[1] / 100 : Number(m[1]);
+      if (alpha < 0.1) return false;
+      if ((cs.maskImage || cs.webkitMaskImage || 'none') !== 'none') return false;
       if (clippedAway(n, cs)) return false;
       // Overflow set on html or body applies to the window, not to the body's box.
       if (n === el || n === document.documentElement || n === document.body) continue;
@@ -166,22 +171,48 @@
         .map((x, i) => (x.endsWith('%') ? parseFloat(x) / 100 * (i % 2 ? box.width : box.height) : parseFloat(x) || 0));
       if (box.width - l - rt < 4 || box.height - t - b < 4) return true;
     }
+    const poly = /^polygon\((?:(?:nonzero|evenodd),\s*)?([^)]*)\)/.exec(cp);
+    if (poly) {
+      const box = n.getBoundingClientRect();
+      const pts = poly[1].split(',').map((p) => p.trim().split(/\s+/)
+        .map((x, i) => (x.endsWith('%') ? parseFloat(x) / 100 * (i ? box.height : box.width) : parseFloat(x) || 0)));
+      // Shoelace area: a polygon of points on one line or one spot shows nothing.
+      const area = Math.abs(pts.reduce((s, [x, y], i) => { const [x2, y2] = pts[(i + 1) % pts.length]; return s + x * y2 - x2 * y; }, 0)) / 2;
+      if (area < 16) return true;
+    }
     return false;
   }
 
   // Is another element sitting on top of the field? Only checked when its centre
   // is on screen: elementFromPoint sees nothing off screen, and most fields on a
   // long form are below the fold.
+  let passThrough = null;
   function covered(el) {
     const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
-    const root = el.getRootNode();
-    const hit = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
-    if (!hit || hit === el || el.contains(hit)) return false;
-    if (hit.closest('div[data-fillup-panel]')) return false;
-    const label = hit.closest('label');
-    return !(label && (label.contains(el) || [...(el.labels || [])].includes(label)));
+    const root = el.getRootNode(), at = root.elementFromPoint ? root : document;
+    const mine = (n) => {
+      if (n === el || el.contains(n) || n.closest('div[data-fillup-panel]')) return true;
+      const label = n.closest('label');
+      return !!(label && (label.contains(el) || [...(el.labels || [])].includes(label)));
+    };
+    const hit = at.elementFromPoint(x, y);
+    if (hit && !mine(hit)) return true;
+    // An overlay with pointer-events: none lets clicks through but still hides the
+    // field, and hit tests skip it, so look again with pointer events on everywhere.
+    // shortcut: only the page's own styles are overridden, not those inside shadow roots.
+    if (!passThrough) { passThrough = new CSSStyleSheet(); passThrough.replaceSync('* { pointer-events: auto !important; }'); }
+    const sheets = document.adoptedStyleSheets;
+    let stack;
+    try { document.adoptedStyleSheets = [...sheets, passThrough]; stack = at.elementsFromPoint(x, y); } finally { document.adoptedStyleSheets = sheets; }
+    for (const n of stack) {
+      if (n === el || n.contains(el)) break;   // reached the field: the rest is under it
+      if (mine(n)) continue;
+      // A see-through layer (a placeholder or an outline) does not hide the field.
+      if (/^(IMG|VIDEO)$/.test(n.tagName) || !/^(transparent|rgba\(.*,\s*0\))$/.test(getComputedStyle(n).backgroundColor)) return true;
+    }
+    return false;
   }
 
   // A content script can open closed shadow roots too; a plain page only sees open ones.
