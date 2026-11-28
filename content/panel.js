@@ -6,6 +6,7 @@
 
   const CSS = `
     :host { all: initial; }
+    [hidden] { display: none !important; }
     .box {
       --bg: #ffffff; --text: #1d212b; --muted: #5d6577; --rule: #c3cad9; --soft: #e3e7f0; --line: #eef0f6; --tint: #f3f5fb;
       --ink: #1f37a6; --ink-soft: #e8ecfb; --on-ink: #ffffff; --warn: #8a5a00; --good: #17744a; --check: #a87400; --save: #fff8d6; --err: #b93426;
@@ -34,7 +35,7 @@
     header { display: flex; align-items: center; gap: 2px; padding: 10px 8px 10px 16px; background: var(--head); color: #fff; }
     header b { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
     header b::after { content: ""; display: block; width: 34px; height: 4px; margin-top: 2px; background: #ffe66d; transform: rotate(-1.2deg); }
-    .mini { flex: 1; padding-left: 12px; font-size: 12.5px; font-weight: 600; opacity: 0; }
+    .mini { flex: 1; min-width: 0; padding-left: 12px; font-size: 12.5px; font-weight: 600; line-height: 1.3; opacity: 0; }
     .x { border: 0; background: none; font-size: 19px; line-height: 1; color: #fff; padding: 3px 9px; border-radius: 4px; }
     .x:hover, .x:focus-visible { background: rgba(255, 255, 255, .18); }
     .x:focus-visible { outline-color: #fff; outline-offset: -2px; }
@@ -100,7 +101,6 @@
     .note { min-height: 36px; padding: 8px 16px 12px; color: var(--muted); font-size: 12.5px; }
     .out { display: block; width: calc(100% - 32px); height: 100px; margin: 0 16px 8px; color: var(--text); background: var(--bg); border: 1px solid var(--rule);
       font: 11.5px/1.4 ui-monospace, Menlo, monospace; }
-    .out[hidden] { display: none; }
   `;
 
   function el(tag, props, ...kids) {
@@ -338,7 +338,10 @@
         next.replaceChildren('Fillup cannot reach it from this page. ',
           el('a', { href: frame.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open the form directly' }), ', then click Fillup again.');
       }
-      mini.textContent = `${f + c} filled · ${c} to check · ${n} empty`;
+      mini.textContent = `${f + c}\u00a0filled · ${c}\u00a0to\u00a0check · ${n}\u00a0empty`;   // wraps only between the counts
+      // With nothing to list, the meter, tabs and Undo would only show zeros.
+      meter.hidden = tabs.hidden = pane.hidden = !total;
+      if (!total) undoBtn.disabled = true;
       tabs.replaceChildren(...TABS.map((k) => {
         const sw = el('span', { class: 'sw' });
         sw.style.background = META[k].color;

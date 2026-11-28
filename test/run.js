@@ -231,10 +231,12 @@ let dbg = null;
     Element.prototype.attachShadow = function (o) { return (window.__shadow = a0.call(this, o)); };   // to read the closed panel
     window.__fillupPanel.show(r);
     const a = window.__shadow.querySelector('.next a');
-    return [r.frame, window.__shadow.querySelector('.lead').textContent, a.textContent, a.href, a.target, a.rel];
+    const sh = window.__shadow;
+    return [r.frame, sh.querySelector('.lead').textContent, a.textContent, a.href, a.target, a.rel,
+      sh.querySelector('.tabs').getClientRects().length, sh.querySelector('.act').disabled];
   }, { profile, resume });
   eq(inFrame, ['https://jobs.example.com/apply?id=7', 'The form is in a frame from jobs.example.com', 'Open the form directly',
-    'https://jobs.example.com/apply?id=7', '_blank', 'noopener noreferrer']);
+    'https://jobs.example.com/apply?id=7', '_blank', 'noopener noreferrer', 0, true], 'with nothing filled, no empty tabs and no Undo');
   await fp.close();
 
   // the panel works from the keyboard: it takes focus, tabs move with the arrows, focus survives a redraw, Escape closes it
@@ -358,6 +360,7 @@ let dbg = null;
   await op.screenshot({ path: path.join(root, 'test/shot-options.png') });
   await op.click('#lock'); await op.waitForSelector('#gate:not([hidden])');
   eq(await op.textContent('#gate-title'), 'Unlock Fillup');
+  eq(await op.isHidden('#pass-hint'), true, 'no empty strength-hint gap when unlocking');
   await op.fill('#pass1', 'wrong pass'); await op.click('#gate-go');
   await op.waitForFunction(() => document.getElementById('gate-error').textContent.includes('not right'));
   await op.fill('#pass1', 'correct horse'); await op.click('#gate-go');

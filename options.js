@@ -126,6 +126,7 @@
     $('gate-restore').hidden = !create;
     $('gate-go').textContent = create ? 'Continue' : 'Unlock';
     $('pass-hint').textContent = '';
+    $('pass-hint').hidden = !create;
     Vault.stayUnlocked().then((on) => { $('stay').checked = on; });
     $('pass1').focus();
   }
