@@ -4,47 +4,60 @@ Everything to paste into the Chrome Web Store Developer Dashboard when publishin
 
 ## Store listing tab
 
-**Name:** Fillup: job application autofill
+**Name:** comes from `manifest.json`: Fillup: Job Application Autofill. Words in the name count most in store search, so it says what Fillup does, not only what it's called.
 
 **Summary** (132 characters at most):
 
-> Fill once, apply anywhere. Job applications filled in one click from a profile kept only in your browser. Never submits.
+> Autofill job applications in one click from a profile kept only in your browser. Private, free, never submits.
 
-**Category:** Productivity (Workflow & Planning)
+**Category:** Workflow & Planning
 
 **Language:** English
 
 **Description:**
 
-> Applying to many jobs means typing the same name, address, degree and work history into every company's form. Fillup does it in one click.
+> Tired of typing the same name, address, degree and work history into every job application? Fillup autofills job applications in one click, and your details never leave your browser.
 >
-> Save your details once, or let Fillup read them from your resume. Then open any job application, click the Fillup icon (or press Alt+Shift+F), and Fillup fills what it knows.
+> ⚡ HOW IT WORKS
+> 1. Add your details once, or let Fillup read them from your resume (PDF or Word).
+> 2. Open any job application and click the Fillup icon, or press Alt+Shift+F.
+> 3. Fillup fills what it knows and shows what to double-check and what's left. You review it and press Submit yourself.
 >
-> A panel on the page shows what was filled, what to double-check and what was left empty, with a box to answer anything missing right there. Answers you add are remembered for next time.
->
-> Private by design
+> 🔒 PRIVATE BY DESIGN
 > • Your details are stored only in your browser, encrypted with your passphrase.
-> • No account, no server, no tracking. Fillup's own security policy blocks it from sending data anywhere.
-> • Fillup never submits a form. You review and send it yourself.
+> • No account, no server, no tracking. Fillup's own security policy blocks it from sending your data anywhere.
+> • Fillup never submits a form for you.
 >
-> Handy touches
-> • Starts from your resume (PDF or Word).
-> • Knows the questions every company asks, including work authorization and voluntary self-identification, all optional.
+> ✨ WHAT IT FILLS
+> • Name, email, phone, address, LinkedIn, GitHub, portfolio and other links
+> • Education and work experience, including repeated sections
+> • Common questions: work authorization, sponsorship, relocation, start date
+> • Optional voluntary self-identification (gender, ethnicity, veteran, disability)
+> • Dropdowns, radio buttons, checkboxes and custom pickers
+>
+> 🧠 SMART TOUCHES
+> • Answer a missing question right in Fillup's panel, and it remembers for next time.
 > • Retries phone numbers and dates in another format when a form rejects them.
-> • A test application to try it safely.
+> • Optional AI that runs on your own computer (no cloud): drafts answers to open questions and suggests skills. Its answers are always flagged for you to check.
+> • A built-in test application to try Fillup safely.
 > • Light and dark themes.
-> • Optional AI that runs on your own computer: drafts answers to open questions, answers unusual questions (always flagged for you to check), and suggests skills.
 >
-> Fillup is free and open source: https://github.com/JasleenMinhas578/fill_up
+> Made for any careers site, from Workday, Greenhouse and Lever to a company's own form. If a field is missed, the panel tells you, so nothing slips through.
+>
+> Free and open source: https://github.com/JasleenMinhas578/fill_up
 
-**Images** (in `docs/images`):
+**Images** (in `docs/store`, made by `node scripts/store-images.js`). Upload the screenshots in this order:
 
 | Asset | File | Size |
 |---|---|---|
 | Icon | `icons/128.png` | 128 x 128 |
-| Screenshot 1 | `docs/images/store-1-fill.png` | 1280 x 800 |
-| Screenshot 2 | `docs/images/store-2-profile.png` | 1280 x 800 |
-| Small promo tile | `docs/images/promo-440x280.png` | 440 x 280 |
+| Screenshot 1 | `docs/store/screenshot-1-fill-in-one-click.png` | 1280 x 800 |
+| Screenshot 2 | `docs/store/screenshot-2-start-from-resume.png` | 1280 x 800 |
+| Screenshot 3 | `docs/store/screenshot-3-see-what-is-left.png` | 1280 x 800 |
+| Screenshot 4 | `docs/store/screenshot-4-private.png` | 1280 x 800 |
+| Screenshot 5 | `docs/store/screenshot-5-any-site-light-dark.png` | 1280 x 800 |
+| Small promo tile | `docs/store/promo-small-440x280.png` | 440 x 280 |
+| Marquee promo tile | `docs/store/promo-marquee-1400x560.png` | 1400 x 560 |
 
 ## Privacy tab
 

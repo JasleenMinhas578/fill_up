@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Fillup",
-  "version": "1.0.0",
-  "description": "Fill once, apply anywhere. Fills job applications from a profile kept only in your browser. Never submits.",
+  "name": "Fillup: Job Application Autofill",
+  "version": "1.0.1",
+  "description": "Autofill job applications in one click from a profile kept only in your browser. Private, free, never submits.",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
