@@ -93,6 +93,7 @@
   }
 
   let profile = null;
+  let knownAnswers = new Set();   // saved answers (by question) this page has loaded or saved
   let saveTimer = null;
 
   // ---------- vault gate ----------
@@ -224,7 +225,11 @@
     clearTimeout(saveTimer);
     saveTimer = null;
     try {
+      // Answers saved from a form since this page loaded are kept; ones removed here stay removed.
+      const have = new Set(profile.custom.map((c) => c.q));
+      for (const c of (await Vault.getProfile()).custom) if (!knownAnswers.has(c.q) && !have.has(c.q)) profile.custom.push(c);
       await Vault.saveProfile(profile);
+      knownAnswers = new Set(profile.custom.map((c) => c.q));
       drawNav();
       const when = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const left = [...bad].filter((c) => c.isConnected).length;
@@ -774,6 +779,7 @@
 
   async function app() {
     profile = await Vault.getProfile();
+    knownAnswers = new Set(profile.custom.map((c) => c.q));
     const empty = !profile.started && !Object.values(profile.personal).some(Boolean) && !profile.education.length && !profile.experience.length;
     if (empty) { startScreen(); return; }
     steps(null);

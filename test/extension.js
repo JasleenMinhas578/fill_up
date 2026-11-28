@@ -103,6 +103,12 @@ async function fresh(file, key) {
   await learn(['Tool 3']);
   await t.page.evaluate(() => window.__changed);   // the page has heard about the change
   assert.strictEqual(await first.inputValue(), 'Asha2');
+  // and saving that edit keeps the answer saved from the form meanwhile, while a removal made on the page still counts
+  await t.page.evaluate(() => [...document.querySelectorAll('#s-custom .row')].find((r) => r.querySelector('input').value === 'Tool 1').querySelector('button').click());
+  await first.fill('Ashley');
+  await t.page.waitForFunction(() => document.getElementById('saved').textContent.startsWith('Saved'));
+  const kept = await t.page.evaluate(() => Vault.getProfile());
+  assert.deepStrictEqual([kept.personal.firstName, kept.custom.map((c) => c.q).sort()], ['Ashley', ['Favourite tool', 'Tool 2', 'Tool 3']]);
   // a fill works without the AI permission, skips the AI quietly and never opens the AI page
   await pr.reload();
   await pr.waitForSelector('#practice-fill:not([hidden])');
