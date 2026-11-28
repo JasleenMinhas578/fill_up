@@ -255,7 +255,8 @@
   // Reads a resume on this computer and merges what it finds into the profile:
   // blank fields are filled, and empty lists (schools, jobs, skills) are set.
   async function importResume(file) {
-    const parsed = FillupResume.parse(await FillupResume.readFile(file));
+    const read = await FillupResume.readFile(file);
+    const parsed = FillupResume.parse(read.lines, read.links);
     const cleaned = FillupSchema.cleanProfile(parsed.draft);
     const draft = cleaned.profile;
     const notes = parsed.notes.concat(cleaned.dropped.map((d) => 'Left out ' + d));

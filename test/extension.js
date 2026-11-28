@@ -67,6 +67,43 @@ async function fresh(file, key) {
   await t.page.screenshot({ path: path.join(root, 'test', 'shot-draft.png') });
   await t.page.click('.notice button');
   assert.strictEqual(await t.page.locator('.notice').count(), 0);
+
+  // A LinkedIn link that shows only a word is read from the address stored behind it, in PDF and Word files.
+  const text = 'Asha Rao | LinkedIn | a resume with enough text to be read';
+  const linkPdf = (() => {
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R] >>',
+      null, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< /Type /Annot /Subtype /Link /Rect [20 45 300 65] /A << /S /URI /URI (https://www.linkedin.com/in/asha-rao07) >> >>'];
+    const stream = `BT /F1 12 Tf 20 50 Td (${text}) Tj ET`;
+    objs[3] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+    let out = '%PDF-1.4\n'; const at = [];
+    objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + at.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('');
+    out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return [...Buffer.from(out, 'latin1')];
+  })();
+  const linkDocx = (() => {
+    const files = [['word/document.xml', `<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`],
+      ['word/_rels/document.xml.rels', '<Relationships><Relationship Id="r1" Target="https://www.linkedin.com/in/asha-rao07" TargetMode="External"/><Relationship Id="r2" Target="styles.xml"/></Relationships>']];
+    const locals = [], centrals = []; let off = 0;
+    for (const [n, body] of files) {   // stored, not compressed
+      const name = Buffer.from(n), data = Buffer.from(body);
+      const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(name.length, 26);
+      const central = Buffer.alloc(46); central.writeUInt32LE(0x02014b50, 0);
+      central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(name.length, 28); central.writeUInt32LE(off, 42);
+      locals.push(local, name, data); centrals.push(central, name); off += 30 + name.length + data.length;
+    }
+    const cd = Buffer.concat(centrals);
+    const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+    end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+    return [...Buffer.concat([...locals, cd, end])];
+  })();
+  assert.deepStrictEqual(await t.page.evaluate(async ([pdf, docx]) => {
+    const li = async (bytes, name) => { const r = await FillupResume.readFile(new File([new Uint8Array(bytes)], name)); return [r.links, FillupResume.parse(r.lines, r.links).draft.links.linkedin]; };
+    return [await li(pdf, 'r.pdf'), await li(docx, 'r.docx')];
+  }, [linkPdf, linkDocx]), [[['https://www.linkedin.com/in/asha-rao07'], 'https://www.linkedin.com/in/asha-rao07'], [['https://www.linkedin.com/in/asha-rao07'], 'https://www.linkedin.com/in/asha-rao07']]);
   // The hidden AI page needs the optional "offscreen" permission, asked for only on download.
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
   assert.deepStrictEqual([manifest.permissions.includes('offscreen'), manifest.optional_permissions], [false, ['offscreen']]);

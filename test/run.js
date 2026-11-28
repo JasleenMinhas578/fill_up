@@ -78,6 +78,24 @@ eq(rs.education, [{ school: 'Memorial University of Newfoundland', degree: 'Mast
 eq(rs.experience.map((e) => [e.title, e.company, e.start, e.end]), [['Software Developer (Co-op)', 'Enaimco', '2026-01', '2026-08'], ['Data Analyst', 'Sun Life Global Solutions', '2024-07', '2024-11']]);
 ok(rs.experience[0].description.endsWith('under 5 minutes.'), 'wrapped bullet joined'); eq(rs.skills, ['Java', 'Python', 'SQL']);
 
+// Degree line then "School | place | GPA"; a company line over 70 characters; LinkedIn shown as "in/name".
+const rs2 = RS.parse(`ASHA RAO
+Ontario, Canada | asha.rao@example.com | in/asha-rao07 | github.com/asharao
+WORK EXPERIENCE
+Technical Team Lead (Part-Time Internship) | Sep 2026 - Dec 2026
+Northwind Ethical Intelligence (early-stage startup) | St. John's, NL, Canada
+• Architected a secure platform.
+EDUCATION
+Master's in Computer Science | Jan 2025 - Dec 2026
+Memorial University of Newfoundland | St. John's, NL, Canada | GPA: 4.0 | Academic Excellence Award
+Bachelor of Engineering (Honours) in Computer Science and Engineering (AI & ML) | Sep 2020 - Jun 2024
+Chandigarh University | Punjab, India | CGPA: 9.01/10 | University Gold Medalist`.split('\n')).draft;
+eq(rs2.links.linkedin, 'https://linkedin.com/in/asha-rao07');
+eq(rs2.experience.map((e) => [e.title, e.company, e.description]), [['Technical Team Lead (Part-Time Internship)', 'Northwind Ethical Intelligence (early-stage startup)', 'Architected a secure platform.']]);
+eq(rs2.education.map((e) => [e.school, e.degree, e.field, e.start, e.gpa]), [
+  ['Memorial University of Newfoundland', "Master's", 'Computer Science', '2025-01', '4.0'],
+  ['Chandigarh University', 'Bachelor of Engineering', 'Computer Science and Engineering (AI & ML)', '2020-09', '9.01/10']]);
+
 // ---- validation rules (Zod) ----
 require('../lib/zod.js');
 const S = require('../lib/schema.js');
