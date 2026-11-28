@@ -91,6 +91,8 @@ Memorial University of Newfoundland | St. John's, NL, Canada | GPA: 4.0 | Academ
 Bachelor of Engineering (Honours) in Computer Science and Engineering (AI & ML) | Sep 2020 - Jun 2024
 Chandigarh University | Punjab, India | CGPA: 9.01/10 | University Gold Medalist`.split('\n')).draft;
 eq(rs2.links.linkedin, 'https://linkedin.com/in/asha-rao07');
+const site = (l) => RS.parse(['ASHA RAO', l, 'EDUCATION']).draft.links.website;
+eq([site('www.linkedin.com/in/x | github.com/y | x.com/z | yahoo.co.uk | me.example.io'), site('mylinkedin.company.ca')], ['https://me.example.io', 'https://mylinkedin.company.ca'], 'only real profile and mail sites are skipped as a website');
 eq(rs2.experience.map((e) => [e.title, e.company, e.description]), [['Technical Team Lead (Part-Time Internship)', 'Northwind Ethical Intelligence (early-stage startup)', 'Architected a secure platform.']]);
 eq(rs2.education.map((e) => [e.school, e.degree, e.field, e.start, e.gpa]), [
   ['Memorial University of Newfoundland', "Master's", 'Computer Science', '2025-01', '4.0'],
