@@ -122,8 +122,10 @@
       : /experience|employment|work.?history/i.test(s) ? 'experience' : null);
     let p = el.parentElement;
     for (let i = 0; i < 10 && p && p !== document.body; i++, p = p.parentElement) {
+      // Workday names its sections through aria-labelledby (the "Work Experience" heading).
+      const named = (p.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => labelText(byId(p, id))).join(' ');
       const own = classify([p.id, typeof p.className === 'string' ? p.className : '',
-        p.getAttribute('data-automation-id') || '', p.getAttribute('aria-label') || ''].join(' '));
+        p.getAttribute('data-automation-id') || '', p.getAttribute('aria-label') || '', named].join(' '));
       if (own) return own;
       let last = null;
       for (const hd of p.querySelectorAll('h1,h2,h3,h4,h5,h6,legend')) {
@@ -281,10 +283,16 @@
       if (el.tagName === 'BUTTON' && el.type === 'submit' && el.form) return false;
       if (NEVER_CLICK.test(el.getAttribute('aria-label') || '') || el.matches('[type="submit"]')) return false;
     }
-    // Click the way a mouse does: on whatever is drawn at the middle of the
-    // element (Workday listens on the text inside its options, not the option),
-    // with real coordinates, the button held, and focus moving on mousedown.
-    // Some widget libraries (react-select, MUI) open on mousedown, not click.
+    mouseClick(el);
+    return true;
+  }
+
+  // Click the way a mouse does: on whatever is drawn at the middle of the
+  // element (Workday listens on the text inside its options, not the option),
+  // with real coordinates, the button held, and focus moving on mousedown.
+  // Some widget libraries (react-select, MUI) open on mousedown, not click.
+  // Only safeClick and addEntry call this, after their own checks.
+  function mouseClick(el) {
     const r = el.getBoundingClientRect();
     const x = r.left + Math.min(r.width / 2, 24), y = r.top + r.height / 2;
     let target = el;
@@ -301,7 +309,33 @@
     target.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, up, pt)));
     target.dispatchEvent(new MouseEvent('mouseup', up));
     target.dispatchEvent(new MouseEvent('click', up));
-    return true;
+  }
+
+  // A section's own "Add" / "Add another" button for jobs or schools (never a link,
+  // and never a button that would send a form).
+  function addButton(sec) {
+    return deepAll('button,[role="button"]').find((b) => {
+      const t = clean(b.textContent || b.getAttribute('aria-label') || '');
+      return t.length <= 40 && /^\+?\s*add( another)?\b/i.test(t) && !NEVER_CLICK.test(t) && visible(b) && sectionOf(b) === sec
+        && !(b.form && (b.type === 'submit' || b.type === 'image')) && !b.closest('a[href]');
+    });
+  }
+  // Type like a person, one key at a time: Workday's search boxes ignore a value set all at once.
+  function typeInto(el, text) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    const key = (type, k) => el.dispatchEvent(new KeyboardEvent(type, { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k,
+      keyCode: k === 'Enter' ? 13 : k.toUpperCase().charCodeAt(0), which: k === 'Enter' ? 13 : k.toUpperCase().charCodeAt(0), bubbles: true, cancelable: true, composed: true }));
+    try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+    setter.call(el, '');
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+    for (const ch of String(text)) {
+      key('keydown', ch); key('keypress', ch);
+      el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: ch }));
+      setter.call(el, el.value + ch);
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: ch }));
+      key('keyup', ch);
+    }
+    key('keydown', 'Enter'); key('keyup', 'Enter');
   }
 
   function pickRadio(radio) {
@@ -410,8 +444,7 @@
     // list changes (up to 5 s), or until it says there's nothing.
     const search = async (q) => {
       const was = current().map((o) => clean(o.textContent)).join('|');
-      setValue(el, q);
-      press('Enter', 13);
+      typeInto(el, q);
       let opts = [];
       for (let i = 0; i < 40; i++) {
         await sleep(125);
@@ -490,11 +523,13 @@
     fire(el);
   }
 
+  // data.again: a second pass after Fillup pressed "Add" for more jobs or schools.
+  // It fills only the fields that appeared (data.seen holds every field of the first
+  // pass) and carries on the job and school numbering (data.counters).
   async function run(data) {
-    clearMarks();
-    st.undo = []; st.fields = new Map();
+    if (!data.again) { clearMarks(); st.undo = []; st.fields = new Map(); }
     const P = data.profile;
-    const counters = {};
+    const counters = Object.assign({}, data.counters || {});
     const items = [];
     let already = 0;
     const seenGroups = new Set();
@@ -562,6 +597,7 @@
     }
 
     for (const el of fields) {
+      if (data.seen && data.seen.has(el)) continue;
       cat = '';
       lastKey = '';
       lastUnknown = false;
@@ -805,23 +841,37 @@
       }
     }
 
-    // More jobs or schools saved than the form shows: point at the form's own
-    // "Add" button. Fillup never clicks it; the person does, then fills again.
+    // More jobs or schools saved than the form shows: press the section's own "Add"
+    // button for each missing one (at most 5), then fill again. If that can't be
+    // done, point the person at the button instead.
     const SECTIONS = [
       ['experience', 'Work experience', ['expTitle', 'expCompany', 'expLocation', 'expStart', 'expEnd', 'expDescription'], P.experience, 'job', 'jobs'],
       ['education', 'Education', ['eduSchool', 'eduDegree', 'eduField', 'eduGpa', 'eduStart', 'eduEnd'], P.education, 'school', 'schools'],
     ];
+    let added = 0;
     for (const [sec, title, keys, list, one, many] of SECTIONS) {
       const used = Math.max(0, ...keys.map((k) => counters[k] || 0));
       const left = (list || []).length - used;
-      if (!used || left <= 0) continue;
-      const btn = deepAll('button,a,[role="button"]').find((b) => {
-        const t = clean(b.textContent || b.getAttribute('aria-label') || '');
-        return t.length <= 40 && /^\+?\s*add\b/i.test(t) && visible(b) && sectionOf(b) === sec;
-      });
+      if (left <= 0) continue;
+      let btn = addButton(sec);
       if (!btn) continue;
       const name = cut(clean(btn.textContent || btn.getAttribute('aria-label') || 'Add'), 30);
+      if (!data.again) {
+        for (let i = 0; i < Math.min(left, 5) && btn; i++) {
+          mouseClick(btn);
+          added++;
+          await sleep(700);
+          btn = addButton(sec);   // Workday swaps "Add" for "Add Another"
+        }
+        continue;
+      }
+      if (!used) continue;
       add(btn, 'hint', title, 'none', `${left} more ${left === 1 ? one : many} saved. Click "${name}" on the page, then click Fillup again.`, { cat: title });
+    }
+    if (added) {
+      await sleep(500);
+      const next = await run(Object.assign({}, data, { again: true, seen: new Set(fields), counters }));
+      return { items: items.concat(next.items), already: already + next.already, frame: '', addedEntries: added };
     }
 
     // Nothing here: the form may sit in a frame from another site, which Fillup can't reach.

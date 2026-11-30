@@ -166,7 +166,10 @@ let dbg = null;
   eq(await page.$eval('#cl', (e) => e.files.length), 0);
   eq(await page.evaluate(() => window.__submitted), undefined, 'form must not be submitted');
   eq(rep.already, 2);
-  ok(/1 more job saved\. Click "\+ Add another job"/.test(rep.items.find((i) => i.kind === 'hint').detail), 'add-another hint');
+  // one more job saved than the form shows: Fillup pressed the section's own "Add another job" and filled it
+  eq([rep.addedEntries, await val('jt-2'), await val('jc-2')], [1, 'Tutor', 'Memorial University'], 'second job added and filled');
+  ok(!rep.items.some((i) => i.kind === 'hint' && /more job/.test(i.detail)), 'no add-another hint needed');
+  ok(/reformatted/.test(item(/Phone number/).detail), 'the first pass report is kept');
   eq(item(/Role Description/).long, true);
   // questions the rules did not recognise carry a flag for the AI pass, and nothing else does
   const unknownQs = rep.items.filter((i) => i.unknown).map((i) => i.label);
@@ -279,7 +282,10 @@ let dbg = null;
         o.querySelector('[data-automation-id=promptOption]').textContent = t; return o; }) : [Object.assign(document.createElement('p'), { textContent: 'No Items.' })])); pop.hidden = false; };
       document.querySelectorAll('[data-uxi-widget-type]').forEach((inp) => {
         inp.addEventListener('click', () => { cur = inp; show(JSON.parse(inp.dataset.opts).slice(0, 3)); });
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { cur = inp; pop.replaceChildren(); const q = inp.value.toLowerCase();
+        // Like Workday, the search uses what was typed key by key, not a value set all at once.
+        inp.addEventListener('input', () => { if (!inp.value) inp.dataset.typed = ''; });
+        inp.addEventListener('keydown', (e) => { if (e.key.length === 1) inp.dataset.typed = (inp.dataset.typed || '') + e.key; });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { cur = inp; pop.replaceChildren(); const q = (inp.dataset.typed || '').toLowerCase(); inp.dataset.typed = '';
           setTimeout(() => show(JSON.parse(inp.dataset.opts).filter((t) => t.toLowerCase().includes(q))), 600); } });
       });
       document.addEventListener('mousedown', (e) => { if (!pop.contains(e.target) && !e.target.closest('[data-uxi-widget-type]')) pop.hidden = true; });
@@ -306,6 +312,17 @@ let dbg = null;
   eq(await page.isHidden('#pop'), true, 'the list is closed afterwards');
   eq(await page.inputValue('#site'), '', 'the header search bar is left alone');
   ok(!wdRep.items.some((i) => /Search jobs/.test(i.label)), 'and not listed');
+  // Workday's sections start empty behind an "Add" button: Fillup presses it for each saved job,
+  // fills the new fields, and never presses a button that would send a form or follow a link
+  await page.setContent(`<div><h3 id="wxh">Work Experience</h3></div><div role="group" aria-labelledby="wxh" id="wx"><div><button type="button" id="wxadd">Add</button></div></div>
+    <div><h3>Education</h3><form onsubmit="window.__sent = 1; return false"><button id="edadd">Add</button></form></div>
+    <div><h3>Experience abroad</h3><a href="#nowhere" id="lgadd" onclick="window.__followed = 1">Add</a></div>
+    <script>let n = 0; wxadd.addEventListener('click', () => { n++;
+      wxadd.insertAdjacentHTML('beforebegin', '<label for="jt' + n + '">Job Title</label><input id="jt' + n + '"><label for="co' + n + '">Company</label><input id="co' + n + '">');
+      wxadd.textContent = 'Add Another'; });</script>`);
+  const secRep = await page.evaluate(async (d) => window.__fillup.run(d), { profile: wd, resume });
+  eq([secRep.addedEntries, await page.inputValue('#jt1'), await page.inputValue('#jt2'), await page.inputValue('#co2')], [2, 'Co-op Analyst', 'Tutor', 'Memorial University'], 'both jobs added and filled');
+  eq([await page.evaluate(() => window.__sent), await page.evaluate(() => window.__followed)], [undefined, undefined], 'no form sent, no link followed');
   // a field with no readable question can't be remembered; one with real wording can
   await page.setContent(`<div><button type="button" id="nq" aria-haspopup="listbox" aria-label="Select One Required" onclick="nqx.hidden = false">Select One</button></div>
     <ul role="listbox" id="nqx" hidden><li role="option">Yes</li></ul>`);
@@ -665,7 +682,7 @@ let dbg = null;
   await browser.close();
   console.log(`All ${pass} checks passed.`);
 })().catch(async (e) => {
-  console.error('FAILED:', e.message);
+  console.error('FAILED:', e.message, (e.stack || '').split('\n').filter((l) => l.includes('run.js')).slice(1, 2).join(''));
   if (dbg) {
     try {
       console.error('page state:', JSON.stringify(await dbg.evaluate(() => ({
