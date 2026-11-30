@@ -323,6 +323,30 @@ let dbg = null;
   const secRep = await page.evaluate(async (d) => window.__fillup.run(d), { profile: wd, resume });
   eq([secRep.addedEntries, await page.inputValue('#jt1'), await page.inputValue('#jt2'), await page.inputValue('#co2')], [2, 'Co-op Analyst', 'Tutor', 'Memorial University'], 'both jobs added and filled');
   eq([await page.evaluate(() => window.__sent), await page.evaluate(() => window.__followed)], [undefined, undefined], 'no form sent, no link followed');
+  // Workday's job entry: month and year boxes that only take typed keys, a saved answer
+  // that must not beat the job's own description, and two fills at once adding entries once
+  const wd2 = JSON.parse(JSON.stringify(wd));
+  wd2.custom = [{ q: 'Role Description', a: 'Yes' }];
+  await page.setContent(`<div><h3 id="wxh">Work Experience</h3></div><div role="group" aria-labelledby="wxh"><div><button type="button" id="wxadd">Add</button></div></div>
+    <script>var wn = 0; wxadd.addEventListener('click', () => { wn++;
+      const seg = (id, lab) => '<input id="' + id + '" role="spinbutton" aria-label="' + lab + '" data-automation-id="dateSection' + lab + '-input">';
+      wxadd.insertAdjacentHTML('beforebegin', '<div role="group" aria-labelledby="wxh"><label for="jt' + wn + '">Job Title</label><input id="jt' + wn + '">'
+        + '<label for="rd' + wn + '">Role Description</label><textarea id="rd' + wn + '"></textarea>'
+        + '<div id="from' + wn + '">' + seg('workExperience-' + wn + '--startDate-dateSectionMonth-input', 'Month') + seg('workExperience-' + wn + '--startDate-dateSectionYear-input', 'Year') + '</div></div>');
+      wxadd.textContent = 'Add Another'; });
+      // like Workday, the date boxes ignore a value set all at once: only typed digits count
+      document.addEventListener('keydown', (e) => { const t = e.target; if (t.getAttribute && t.getAttribute('role') === 'spinbutton' && /^[0-9]$/.test(e.key)) t.dataset.typed = (t.dataset.typed || '') + e.key; }, true);
+    </script>`);
+  const [twoA, twoB] = await page.evaluate((d) => Promise.all([window.__fillup.run(d), window.__fillup.run(d)]), { profile: wd2, resume });
+  eq([twoA.addedEntries, twoB.addedEntries, await page.$$eval('[id^=jt]', (e) => e.length)], [2, 2, 2], 'two fills at once add the entries once');
+  eq(await page.inputValue('#rd1'), 'Built reports.', "the job's own description, not a saved answer");
+  eq(await page.$eval('[id="workExperience-1--startDate-dateSectionMonth-input"]', (e) => e.dataset.typed), '01', 'month typed key by key');
+  eq(await page.$eval('[id="workExperience-1--startDate-dateSectionYear-input"]', (e) => e.dataset.typed), '2025', 'year typed key by key, from the same job');
+  eq(await page.$eval('[id="workExperience-2--startDate-dateSectionYear-input"]', (e) => e.dataset.typed), '2024', "job 2's year");
+  // schools: "Memorial University of Newfoundland" is never "Florida Memorial University"
+  const org = (v, o) => { const m = R.matchAnswer(v, o, 'eduSchool'); return m && o[m.index]; };
+  eq([org('Memorial University of Newfoundland', ['Florida Memorial University', 'Memorial University of Newfoundland']),
+    org('Memorial University of Newfoundland', ['Florida Memorial University'])], ['Memorial University of Newfoundland', null]);
   // a field with no readable question can't be remembered; one with real wording can
   await page.setContent(`<div><button type="button" id="nq" aria-haspopup="listbox" aria-label="Select One Required" onclick="nqx.hidden = false">Select One</button></div>
     <ul role="listbox" id="nqx" hidden><li role="option">Yes</li></ul>`);
