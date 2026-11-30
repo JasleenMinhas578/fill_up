@@ -123,7 +123,8 @@ async function fresh(file, key) {
   await pr.waitForSelector('#practice-fill:not([hidden])');
   const learned = await pr.evaluate(async () => {
     window.__fillup = { collectTyped: () => [
-      { q: 'Favourite tool', a: 'Vim' }, { q: 'Q'.repeat(301), a: 'too long a question' }, { q: 'Essay', a: 'x'.repeat(2001) }] };
+      { q: 'Favourite tool', a: 'Vim' }, { q: 'Q'.repeat(301), a: 'too long a question' }, { q: 'Essay', a: 'x'.repeat(2001) },
+      { q: 'Select One Required', a: 'Yes' }] };   // a prompt, not a question: never saved
     return new Promise((res) => chrome.runtime.sendMessage({ type: 'fillup', action: 'learn' }, res));
   });
   assert.deepStrictEqual(learned, { ok: true, saved: 1 });
@@ -155,9 +156,12 @@ async function fresh(file, key) {
   await pr.waitForSelector('#practice-fill:not([hidden])');
   // the same message as the page's button, but this one answers once the fill and its AI pass are done
   const fillNow = () => pr.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'fillup', action: 'fill' }, res)));
+  // an answer saved under a prompt by an older version is dropped at the next fill
+  await t.page.evaluate(async () => { const p = await Vault.getProfile(); p.custom.push({ q: 'Select One Required', a: 'Yes' }); await Vault.saveProfile(p); });
   await fillNow();
   await pr.waitForSelector('div[data-fillup-panel]');
   assert.ok((await pr.inputValue('#fn')).length > 0, 'the practice form was filled');
+  await t.page.waitForFunction(async () => !(await Vault.getProfile()).custom.some((c) => c.q === 'Select One Required'));
   assert.strictEqual(await offscreenPages(), 0, 'no AI page without the permission');
   assert.deepStrictEqual(await pr.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'fillup', action: 'draft', question: 'Why us?' }, res))),
     { ok: false, why: 'Download the AI model first: open your profile page, then the AI model section.' }, 'drafting says the model is needed');

@@ -14,6 +14,8 @@
   // wrappers used by common widget libraries (Kendo, Select2, Chosen).
   const TRIGGER = '[role="combobox"],[aria-haspopup="listbox"],[role="listbox"][aria-haspopup],[role="listbox"][aria-owns],.k-dropdown,.k-dropdownlist,.k-combobox,.k-picker,.select2-selection,.chosen-single';
   const NATIVE = 'input,select,textarea';
+  // Choices inside an open list. Workday marks its own with data-automation-id.
+  const OPTION = '[role="option"],[data-automation-id="promptOption"]';
 
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
@@ -30,36 +32,52 @@
     return (root.getElementById ? root.getElementById(id) : null) || document.getElementById(id);
   }
 
+  // A name that is only the control's prompt ("Select One Required" on Workday's
+  // dropdowns), or just repeats what the box shows, is not the question: keep looking.
+  function realLabel(el, t) {
+    t = clean(t);
+    if (!t || R.isPlaceholderLabel(t)) return '';
+    if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && t === labelText(el)) return '';
+    return t;
+  }
+
   function labelFor(el) {
     const lb = el.getAttribute('aria-labelledby');
     if (lb) {
-      const t = clean(lb.split(/\s+/).map((id) => labelText(byId(el, id))).join(' '));
+      const t = realLabel(el, lb.split(/\s+/).map((id) => labelText(byId(el, id))).join(' '));
       if (t) return t;
     }
     if (el.labels && el.labels.length) {
-      const t = clean([...el.labels].map(labelText).join(' '));
+      const t = realLabel(el, [...el.labels].map(labelText).join(' '));
       if (t) return t;
     }
-    const al = el.getAttribute('aria-label');
-    if (al && clean(al)) return clean(al);
+    const al = realLabel(el, el.getAttribute('aria-label'));
+    if (al) return al;
     const wrap = el.closest('label');
-    if (wrap && labelText(wrap)) return labelText(wrap);
+    if (wrap && realLabel(el, labelText(wrap))) return labelText(wrap);
+    // Another field in the same box: hidden or invisible helper inputs (Workday puts
+    // one beside every dropdown) don't count.
+    const other = (n) => n !== el && !el.contains(n) && n.type !== 'hidden' && drawn(n);
     let p = el.parentElement;
     for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
       // Beyond the direct parent, a box holding other fields is too wide: its
       // labels belong to those fields, and borrowing one would mislabel this field.
-      if (i > 0 && [...p.querySelectorAll('input:not([type="hidden"]),select,textarea')].some((n) => n !== el && !el.contains(n))) break;
+      if (i > 0 && [...p.querySelectorAll('input,select,textarea')].some(other)) break;
       let found = '';
       for (const c of p.querySelectorAll('label,legend,[class*="label" i],[class*="question" i]')) {
         if (c.contains(el)) continue;
         if (!(c.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-        if (c.tagName === 'LABEL' && c.htmlFor && c.htmlFor !== el.id && !el.querySelector('#' + CSS.escape(c.htmlFor))) continue;
-        const t = labelText(c);
+        if (c.tagName === 'LABEL' && c.htmlFor && c.htmlFor !== el.id && !el.querySelector('#' + CSS.escape(c.htmlFor))) {
+          // A label for a helper input that nobody can see still names this field.
+          const target = byId(el, c.htmlFor);
+          if (!target || !p.contains(target) || drawn(target)) continue;
+        }
+        const t = realLabel(el, labelText(c));
         if (t && t.length <= 300) found = t;
       }
       if (found) return found;
     }
-    return clean(el.getAttribute('placeholder') || el.getAttribute('title') || '');
+    return realLabel(el, el.getAttribute('placeholder') || el.getAttribute('title') || '');
   }
 
   function groupLabel(radios) {
@@ -254,8 +272,8 @@
   // option, a dropdown, or a choice inside a dropdown.
   function safeClick(el) {
     const isRadio = el.tagName === 'INPUT' && el.type === 'radio';
-    const isOption = el.getAttribute('role') === 'option';
-    const isTrigger = el.matches(TRIGGER);
+    const isOption = el.matches(OPTION);
+    const isTrigger = el.matches(TRIGGER) || isPrompt(el);
     if (!isRadio && !isOption && !isTrigger) return false;
     // A choice that is really a submit button or a link away is never clicked.
     if (isOption && el.matches('button:not([type=button]),input[type=submit],input[type=image],a[href]:not([href^="#"])')) return false;
@@ -304,7 +322,7 @@
 
   // Choices on screen now. A list that does not say which dropdown it belongs to
   // counts only if it appeared after the dropdown was used.
-  const shownOptions = () => new Set(deepAll('[role="option"]').filter(visible));
+  const shownOptions = () => new Set(deepAll(OPTION).filter(visible));
 
   // The list el opened (by a click, or by typing into a search box): click the
   // choice that matches value. before: shownOptions() from just before el was used.
@@ -314,7 +332,9 @@
       await sleep(120);
       const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
       const box = id && byId(el, id);
-      opts = (box ? [...box.querySelectorAll('[role="option"]')] : deepAll('[role="option"]').filter((o) => !before.has(o))).filter(visible);
+      opts = (box ? [...box.querySelectorAll(OPTION)] : deepAll(OPTION).filter((o) => !before.has(o))).filter(visible);
+      // An option wrapping another option (Workday) counts once, as the outer one.
+      opts = opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
     }
     const close = () => {
       for (const t of [document.activeElement, el]) if (t) t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -331,6 +351,79 @@
     await sleep(200);
     const confirmed = el.isConnected && R.norm(el.tagName === 'INPUT' ? el.value : labelText(el)).includes(R.norm(texts[mo.index]));
     return { ok: true, text: texts[mo.index], sure: mo.sure, confirmed };
+  }
+
+  // Workday's search-and-pick boxes: a text input with a list icon that opens a
+  // pop-up list and turns each choice into a chip with an ✕. Its placeholder says
+  // "Search", but it is a question, not a site search bar.
+  const PROMPT_BOX = '[data-automation-id="multiselectInputContainer"],[data-automation-id="multiSelectContainer"]';
+  function isPrompt(el) {
+    if (el.tagName !== 'INPUT' || el.type === 'search') return false;
+    if (el.getAttribute('data-uxi-widget-type') === 'selectinput' || el.closest(PROMPT_BOX)) return true;
+    let p = el.parentElement;
+    for (let i = 0; i < 2 && p; i++, p = p.parentElement) if (p.querySelector('[data-automation-id="promptIcon"]')) return true;
+    return false;
+  }
+  function promptBox(el) {
+    return el.closest(PROMPT_BOX) || el.closest('[data-automation-id^="formField"]') || el.parentElement;
+  }
+  // The choices already picked in a search-and-pick box, as their chips' text.
+  function chipsOf(el) {
+    return [...promptBox(el).querySelectorAll('[data-automation-id="selectedItem"]')].filter(drawn)
+      .map((c) => clean(c.getAttribute('aria-label') || c.textContent)).filter(Boolean);
+  }
+  // Open the box's list and pick the choice matching value. A sure match on the
+  // first page is taken; otherwise the box is searched, as a person would, and only
+  // then a looser match from the first page. Confirmed only when its chip appears.
+  async function pickPrompt(el, value, key, searchOnly) {
+    const press = (k, code) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, keyCode: code, bubbles: true }));
+    const listed = async (before) => {
+      let opts = [];
+      for (let i = 0; i < 12 && !opts.length; i++) {
+        await sleep(120);
+        opts = deepAll(OPTION).filter((o) => !before.has(o) && visible(o));
+        opts = opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
+      }
+      return opts;
+    };
+    const open = async (query) => {
+      const before = shownOptions();
+      if (query == null) { if (!safeClick(el)) return null; } else { setValue(el, query); press('Enter', 13); }
+      const opts = await listed(before);
+      const texts = opts.map((o) => clean(o.textContent));
+      return { opts, texts, mo: opts.length ? R.matchAnswer(value, texts, key) : null };
+    };
+    const finish = async (o, text, sure) => {
+      safeClick(o);
+      await sleep(250);
+      if (el.value) setValue(el, '');
+      press('Escape', 27);
+      el.blur();
+      const want = R.norm(text);
+      const confirmed = chipsOf(el).some((c) => R.norm(c).includes(want) || want.includes(R.norm(c)));
+      return { ok: true, text, sure, confirmed };
+    };
+    // A skills box lists nothing until you type, so go straight to searching.
+    const first = searchOnly ? { opts: [], texts: [], mo: null } : await open(null);
+    if (!first) return { why: 'Could not use this field: choose it yourself' };
+    if (searchOnly) safeClick(el);
+    if (first.mo && first.mo.sure) return finish(first.opts[first.mo.index], first.texts[first.mo.index], true);
+    // Search with the answer's first real word ("Heterosexual / straight" → "Heterosexual").
+    const word = (clean(value).match(/[\p{L}\p{N}][\p{L}\p{N}'-]{2,}/u) || [clean(value)])[0];
+    const found = await open(word);
+    if (found.mo) return finish(found.opts[found.mo.index], found.texts[found.mo.index], found.mo.sure);
+    if (first.mo) {
+      // The search didn't help: go back to the first page and take its looser match.
+      setValue(el, '');
+      const again = await open(null);
+      const i = again && again.texts.indexOf(first.texts[first.mo.index]);
+      if (again && i >= 0) return finish(again.opts[i], again.texts[i], false);
+    }
+    if (el.value) setValue(el, '');
+    press('Escape', 27);
+    el.blur();
+    if (!first.opts.length && !found.opts.length) return { why: 'Could not open this list: choose it yourself' };
+    return { why: `No option matches "${value}"` };
   }
 
   // Fields Fillup has filled carry a marker, so a second click on the icon can
@@ -385,6 +478,8 @@
       if (el.tagName === 'TEXTAREA' || (/\b(why|describe|tell us|explain|how would|what makes)\b/i.test(label || '') && String(label).length > 40)) item.long = true;
       if (status === 'none' && lastKey) item.key = lastKey;
       if (status === 'none' && lastUnknown) item.unknown = true;   // for the AI pass
+      // Without real wording, a remembered answer would land on every such field.
+      if (!label || R.isPlaceholderLabel(label)) item.noRemember = true;
       // Choices the person can pick from in the panel, for lists and radio groups.
       if (extra && extra.optLabels) item.opts = extra.optLabels.map((o) => cut(clean(o), 60)).slice(0, 80);
       else if (el.tagName === 'SELECT') item.opts = [...el.options].map((o) => cut(clean(o.textContent), 60)).filter((o) => o && !EMPTY_CHOICE.test(o)).slice(0, 80);
@@ -505,6 +600,27 @@
 
       const rawLabel = labelFor(el);
       const desc = describe(el, rawLabel);
+
+      // Workday's search-and-pick boxes say "Search" but answer a question.
+      if (isPrompt(el) && rawLabel && !el.closest('header,nav,footer,[role="banner"],[role="navigation"],[role="search"]')) {
+        // Only a box a person can see is typed into; an invisible one is left alone like any trap field.
+        const chips = chipsOf(el);
+        if (!drawn(el)) { if (chips.length && drawn(promptBox(el))) already++; continue; }
+        if (covered(el)) { add(el, 'hint', rawLabel, 'none', HIDDEN); continue; }
+        if (chips.length) {
+          decide(desc);
+          if (!stamped(el)) { already++; continue; }
+          mark(promptBox(el), stamped(el));
+          add(el, 'prompt', rawLabel, stamped(el), chips.join(', '));
+          continue;
+        }
+        const d = decide(desc);
+        if (d.reason) { add(el, 'prompt', rawLabel, 'none', d.reason); continue; }
+        // A skills box takes one chip per skill.
+        const many = d.key === 'skills' ? (P.skills || []).filter(Boolean).slice(0, 20) : null;
+        pending.push({ el, lab: rawLabel, d, cat, prompt: true, many });
+        continue;
+      }
       if (SKIP_ATTR.test(desc.attr) || (desc.label.length < 40 && SKIP_ATTR.test(desc.label))) continue;
 
       if (type === 'file') {
@@ -605,12 +721,25 @@
     }
 
     for (const p of pending) {
-      const res = await pickFromList(p.el, p.d.value, p.d.key);
-      if (!res.ok) { add(p.el, 'custom', p.lab, 'none', res.why); continue; }
+      if (p.many) {
+        const added = [];
+        for (const skill of p.many) {
+          const res = await pickPrompt(p.el, skill, 'skills', true);
+          if (res.ok && res.confirmed) added.push(res.text);
+        }
+        if (!added.length) { add(p.el, 'prompt', p.lab, 'none', 'None of your skills were in its list: add them yourself'); continue; }
+        mark(promptBox(p.el), 'check');
+        stamp(p.el, 'check');
+        add(p.el, 'prompt', p.lab, 'check', `Added ${added.length} of ${p.many.length} skills: ${added.join(', ')}`, { cat: p.cat });
+        continue;
+      }
+      const kind = p.prompt ? 'prompt' : 'custom';
+      const res = p.prompt ? await pickPrompt(p.el, p.d.value, p.d.key) : await pickFromList(p.el, p.d.value, p.d.key);
+      if (!res.ok) { add(p.el, kind, p.lab, 'none', res.why); continue; }
       const status = p.d.sure && res.sure && res.confirmed ? 'filled' : 'check';
-      mark(p.el, status);
+      mark(p.prompt ? promptBox(p.el) : p.el, status);
       stamp(p.el, status);
-      add(p.el, 'custom', p.lab, status, res.text, { cat: p.cat });
+      add(p.el, kind, p.lab, status, res.text, { cat: p.cat });
     }
 
     // Self-correction: if the form flags a value, try the other layouts, then
@@ -733,6 +862,10 @@
     if (f.kind === 'custom') {
       const res = await pickFromList(f.el, v, opts.key);
       return res.ok ? done(f.el, res.text) : { ok: false, why: res.why };
+    }
+    if (f.kind === 'prompt') {
+      const res = await pickPrompt(f.el, v, opts.key);
+      return res.ok ? done(promptBox(f.el), res.text) : { ok: false, why: res.why };
     }
     st.undo.push({ kind: 'value', el: f.el, prev: f.el.value });
     setValue(f.el, v);

@@ -244,6 +244,67 @@ let dbg = null;
   await page.setContent(`<label for="cy">City</label><input id="cy" role="combobox" aria-autocomplete="list" onkeydown="if (event.key === 'Escape') this.value = ''">`);
   await page.evaluate((d) => window.__fillup.run(d), { profile, resume });
   eq(await val('cy'), "St. John's");
+  // ---- Workday ----
+  // Its dropdowns are buttons named "Select One Required", with the question in a
+  // label nobody links to them; its search-and-pick boxes are "Search" inputs that
+  // turn choices into chips. A header search bar must still be left alone.
+  const wd = JSON.parse(JSON.stringify(profile));
+  Object.assign(wd.common, { workAuth: 'Yes', race: 'South Asian', disability: 'No', orientation: 'Heterosexual / straight', gender: 'Female' });
+  await page.setContent(`<style>.hid{position:absolute;opacity:0;width:1px;height:1px}[hidden]{display:none}</style>
+    <header><input id="site" placeholder="Search" aria-label="Search jobs"></header>
+    <div data-automation-id="formField-q1"><label><div data-automation-id="richText"><p>Are you legally entitled to work in Canada?</p></div><abbr>*</abbr></label>
+      <div><button type="button" id="q1" aria-haspopup="listbox" aria-label="Select One Required" onclick="q1x.hidden = false">Select One</button><input class="hid" tabindex="-1" aria-hidden="true"></div></div>
+    <ul role="listbox" id="q1x" hidden onclick="q1.textContent = event.target.textContent; q1.setAttribute('aria-label', event.target.textContent + ' Required'); q1x.hidden = true"><li role="option">Yes</li><li role="option">No</li></ul>
+    <div data-automation-id="formField-q2"><label><p>Do you currently or have you previously held an insurance license?</p></label>
+      <div><button type="button" id="q2" aria-haspopup="listbox" aria-label="Select One Required" onclick="q2x.hidden = false">Select One</button><input class="hid" tabindex="-1" aria-hidden="true"></div></div>
+    <ul role="listbox" id="q2x" hidden><li role="option">Yes</li><li role="option">No</li></ul>
+    ${[['eth', 'Ethnicity', ['Black', 'East Asian', 'White', 'South Asian including origins or ancestry from India, Bangladesh, Pakistan, Sri Lanka or another country/region (Canada)'], ''],
+      ['dis', 'Disability', ['Yes (Canada)', 'No (Canada)'], 'No (Canada)'],
+      ['ori', 'Sexual Orientation &amp; Gender Identity', ['Asexual', 'Bisexual', 'Gay', 'Heterosexual', 'Lesbian', 'I prefer not to answer'], ''],
+      ['skl', 'Type to Add Skills', ['Java', 'JavaScript', 'Python (Programming Language)', 'PySpark', 'SQL', 'MySQL'], '']].map(([id, lab, opts, chip]) => `
+    <div data-automation-id="formField-${id}"><label for="${id}">${lab}</label>
+      <div data-automation-id="multiSelectContainer"><div data-automation-id="multiselectInputContainer">
+        <ul id="${id}c">${chip ? `<li><div data-automation-id="selectedItem" aria-label="${chip}">${chip}<span>×</span></div></li>` : ''}</ul>
+        <input id="${id}" type="text" data-uxi-widget-type="selectinput" data-automation-id="searchBox" placeholder="Search" autocomplete="off" data-opts='${JSON.stringify(opts)}'>
+        <span data-automation-id="promptIcon">☰</span></div></div></div>`).join('')}
+    <div id="pop" role="listbox" hidden></div>
+    <script>
+      // Like Workday: the list first shows only a few choices; Enter searches what was typed.
+      let cur = null;
+      const show = (list) => { pop.replaceChildren(...list.map((t) => { const o = document.createElement('div'); o.setAttribute('data-automation-id', 'promptOption'); o.setAttribute('role', 'option'); o.textContent = t; return o; })); pop.hidden = false; };
+      document.querySelectorAll('[data-uxi-widget-type]').forEach((inp) => {
+        inp.addEventListener('click', () => { cur = inp; show(JSON.parse(inp.dataset.opts).slice(0, 3)); });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { cur = inp; show(JSON.parse(inp.dataset.opts).filter((t) => t.toLowerCase().includes(inp.value.toLowerCase()))); } if (e.key === 'Escape') pop.hidden = true; });
+      });
+      pop.addEventListener('click', (e) => { const t = e.target.closest('[data-automation-id=promptOption]').textContent;
+        document.getElementById(cur.id + 'c').insertAdjacentHTML('beforeend', '<li><div data-automation-id="selectedItem"></div></li>');
+        const chip = document.getElementById(cur.id + 'c').lastElementChild.firstElementChild; chip.setAttribute('aria-label', t); chip.textContent = t; });
+    </script>`);
+  const wdRep = await page.evaluate(async (d) => { const r = await window.__fillup.run(d); window.__fillupPanel.show(r); return r; }, { profile: wd, resume });
+  const wdItem = (re) => wdRep.items.find((i) => re.test(i.label));
+  const chipsIn = (id) => page.$$eval('#' + id + 'c [data-automation-id=selectedItem]', (cs) => cs.map((c) => c.getAttribute('aria-label')));
+  eq(wdRep.items.filter((i) => /Select One|Search/i.test(i.label)).map((i) => i.label), [], 'no field is named after its prompt');
+  eq(await page.textContent('#q1'), 'Yes', 'work authorization filled from the profile');
+  eq([wdItem(/insurance license/).status, !!wdItem(/insurance license/).noRemember], ['none', false], 'unknown question listed with its real wording');
+  ok(/South Asian including/.test((await chipsIn('eth')).join()), 'ethnicity picked after searching');
+  eq(wdItem(/^Ethnicity/).status, 'check', 'a near match on ethnicity is marked to check');
+  eq(await chipsIn('dis'), ['No (Canada)'], 'an existing chip is left alone');
+  ok(!wdItem(/^Disability/), 'an existing chip counts as already filled');
+  eq(await chipsIn('ori'), ['Heterosexual'], 'orientation picked');
+  eq(wdItem(/Orientation/).status, 'check', 'orientation is always to check');
+  eq((await chipsIn('skl')).sort(), ['Python (Programming Language)', 'SQL'], 'one chip per saved skill');
+  eq(wdItem(/Skills/).detail, 'Added 2 of 2 skills: Python (Programming Language), SQL');
+  eq(R.norm('Bachelor’s Degree'), "bachelor's degree", 'curly apostrophes count as straight ones');
+  eq(opt('Bachelor of Engineering', ['High School', 'Bachelor’s Degree', 'Master’s Degree']), 'Bachelor’s Degree');
+  eq(await page.inputValue('#site'), '', 'the header search bar is left alone');
+  ok(!wdRep.items.some((i) => /Search jobs/.test(i.label)), 'and not listed');
+  // a field with no readable question can't be remembered; one with real wording can
+  await page.setContent(`<div><button type="button" id="nq" aria-haspopup="listbox" aria-label="Select One Required" onclick="nqx.hidden = false">Select One</button></div>
+    <ul role="listbox" id="nqx" hidden><li role="option">Yes</li></ul>`);
+  const nqRep = await page.evaluate(async (d) => { const r = await window.__fillup.run(d); window.__fillupPanel.show(r); return r; }, { profile: wd, resume });
+  ok(nqRep.items.every((i) => i.noRemember), 'a wordless field has no Remember');
+  eq(['Select One Required', 'select one', '-- Select --', 'Choose…', 'Search', '(unlabelled field)', 'Are you legally entitled to work in Canada?', 'Ethnicity'].map(R.isPlaceholderLabel),
+    [true, true, true, true, true, true, false, false]);
   // fields inside an open shadow root are filled; a page without chrome.dom cannot reach closed ones
   await page.setContent(`<div id="sho"></div><div id="shc"></div>
     <script>sho.attachShadow({ mode: 'open' }).innerHTML = '<label>Email <input id="se"></label>';

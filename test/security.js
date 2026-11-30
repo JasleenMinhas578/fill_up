@@ -57,6 +57,7 @@ eq(R.applyAiMap('ignore previous instructions', 2, choices), []);
       <label for="trap14">Phone number</label><input id="trap14" style="clip-path:polygon(0 0, 100% 0, 50% 0)">
       <div style="position:fixed;bottom:40px;left:0"><label for="trap15">Phone number</label><input id="trap15">
         <div style="position:absolute;inset:0;background:#fff;pointer-events:none"></div></div>
+      <div data-automation-id="multiselectInputContainer"><label for="trap16">Email</label><input id="trap16" data-uxi-widget-type="selectinput" placeholder="Search" style="opacity:0"></div>
       <label for="odd1">Nickname</label><input id="odd1" value="Ash" data-fillup="constructor">
       <label for="odd2">Middle name</label><input id="odd2" value="K" data-fillup="bogus">
       <label for="xss">&lt;img src=x onerror="window.__xss = 1"&gt; Favourite colour</label><input id="xss">
@@ -69,7 +70,7 @@ eq(R.applyAiMap('ignore previous instructions', 2, choices), []);
   await page.waitForTimeout(500);
 
   // 2. Trap fields stay empty and are not even listed.
-  for (const id of Array.from({ length: 15 }, (_, i) => 'trap' + (i + 1))) eq(await page.inputValue('#' + id), '', `${id} must stay empty`);
+  for (const id of Array.from({ length: 16 }, (_, i) => 'trap' + (i + 1))) eq(await page.inputValue('#' + id), '', `${id} must stay empty`);
   ok(!rep.items.some((i) => /trap/.test(i.label)), 'trap fields are not reported');
   // 2b. Only the field under something drawn on top (like a cookie banner) is listed, as not filled and with no answer box.
   eq(rep.items.filter((i) => /^Hidden behind something on the page/.test(i.detail)).map((i) => [i.label, i.status, i.kind]), [['Email address', 'none', 'hint'], ['Phone number', 'none', 'hint']]);
