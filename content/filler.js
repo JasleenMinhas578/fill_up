@@ -322,9 +322,10 @@
   // An open pop-up list (Workday's stay open until you click elsewhere) covers the fields
   // below it: close it with a click on an empty spot of the page.
   function closeOpenLists() {
-    if (!choices().some(visible) && !deepAll('[data-automation-id="activeListContainer"]').some(drawn)) return;
+    if (!choices().some(visible) && !deepAll('[data-automation-id="activeListContainer"]').some(drawn)) return false;
     const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, clientX: 1, clientY: 1 };
     for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.body.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, at));
+    return true;
   }
 
   // A section's own "Add" / "Add another" button for jobs or schools (never a link,
@@ -590,7 +591,7 @@
     const pending = [];   // custom dropdowns to open after the first pass
     const retry = [];     // fields with other layouts to try if the form rejects the first
     const watch = [];     // everything typed in, to check for form errors afterwards
-    closeOpenLists();
+    if (closeOpenLists()) await sleep(300);
     const fields = collect(document, []);
     // Another field asks for the country code, so the phone number goes in without it.
     const codeField = (phone) => !/\binclud/i.test(labelFor(phone)) && fields.some((n) =>
@@ -684,6 +685,8 @@
         if (el.closest('header,nav,footer,[role="banner"],[role="navigation"],[role="menubar"],[role="menu"]')) continue;
         const lab = inner.map(labelFor).find(Boolean) || labelFor(el) || '';
         if (!lab) continue;
+        // Often only Fillup's own last list is in the way: close it and look again.
+        if (covered(el)) { closeOpenLists(); await sleep(300); }
         if (covered(el)) { add(el, 'hint', lab, 'none', HIDDEN); continue; }
         const shown = labelText(el);
         if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) {
@@ -700,14 +703,15 @@
       }
       // The one checkbox Fillup ticks: a job entry's "I currently work here", for a saved
       // job with no end date. It is ticked only, never unticked.
-      if (type === 'checkbox' && !el.disabled && visible(el) && !el.checked) {
+      // Workday draws its own box and hides the real one (opacity 0): its visible label counts.
+      if (type === 'checkbox' && !el.disabled && !el.checked && (visible(el) || [...(el.labels || [])].some(visible) || (drawn(el.parentElement) && !covered(el.parentElement)))) {
         const lab = labelFor(el);
         const desc = describe(el, lab);
         const m = desc.section === 'experience' ? R.matchKey(desc) : null;
         if (m && m.key === 'expCurrent') {
           const d = decide(desc);
           if (d.value === 'Yes') {
-            mouseClick(el.labels && el.labels[0] && visible(el.labels[0]) ? el.labels[0] : el);
+            mouseClick(el);
             await sleep(300);
             if (el.checked) {
               st.undo.push({ kind: 'radio', el });
