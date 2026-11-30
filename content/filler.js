@@ -390,7 +390,9 @@
   // Workday's chips are role="option" too, inside the box's list of picked items: never choices.
   // An empty Workday list shows a "No Items." row marked as an option: not a choice either.
   const choices = () => deepAll(OPTION).filter((o) => !o.closest('[data-automation-id="selectedItemList"]') && !/^no (items|results|matches)\b/i.test(clean(o.textContent)));
-  const shownOptions = () => new Set(choices().filter(visible));
+  // A choice is on show when it is visible, or sits in an open list that is (long lists scroll).
+  const shownChoice = (o) => visible(o) || (() => { const l = o.closest('[role="listbox"],[data-automation-id="activeListContainer"]'); return !!l && drawn(l); })();
+  const shownOptions = () => new Set(choices().filter(shownChoice));
 
   // The list el opened (by a click, or by typing into a search box): click the
   // choice that matches value. before: shownOptions() from just before el was used.
@@ -400,7 +402,9 @@
       await sleep(120);
       const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
       const box = id && byId(el, id);
-      opts = (box ? [...box.querySelectorAll(OPTION)] : choices().filter((o) => !before.has(o))).filter(visible);
+      // Choices scrolled out of an open list's view are still choices: the list is what must be on screen.
+      opts = box ? (drawn(box) ? [...box.querySelectorAll(OPTION)].filter((o) => !/^no (items|results|matches)\b/i.test(clean(o.textContent))) : [])
+        : choices().filter((o) => !before.has(o) && shownChoice(o));
       // An option wrapping another option (Workday) counts once, as the outer one.
       opts = opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
     }
@@ -446,7 +450,7 @@
   async function pickPrompt(el, value, key, searchOnly) {
     const press = (k, code) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, keyCode: code, bubbles: true }));
     const current = () => {
-      const opts = choices().filter(visible);
+      const opts = choices().filter(shownChoice);
       return opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
     };
     // An open list that says it found nothing. Only open lists are read, and only their
@@ -871,6 +875,8 @@
         continue;
       }
       const d = decide(desc);
+      // A job you still have has no end date: nothing to fill, nothing to report.
+      if (d.reason && d.key === 'expEnd' && R.valueFor(P, 'expCurrent', d.idx) === 'Yes') continue;
       if (d.reason) { add(el, 'text', rawLabel || el.name, 'none', d.reason); continue; }
       let cands = [d.value];
       if (d.key === 'phone') cands = R.phoneCandidates(d.value, codeField(el));
