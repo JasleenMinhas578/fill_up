@@ -32,7 +32,7 @@ Everything to paste into the Chrome Web Store Developer Dashboard when publishin
 > • Name, email, phone, address, LinkedIn, GitHub, portfolio and other links
 > • Education and work experience, including repeated sections
 > • Common questions: work authorization, sponsorship, relocation, start date
-> • Optional voluntary self-identification (gender, ethnicity, veteran, disability)
+> • Optional voluntary self-identification (gender, sexual orientation, ethnicity, veteran, disability)
 > • Dropdowns, radio buttons, checkboxes and custom pickers
 >
 > 🧠 SMART TOUCHES

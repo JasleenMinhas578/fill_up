@@ -1,12 +1,12 @@
 # Fillup privacy policy
 
-Last updated: 27 November 2026 (version 1.0.1)
+Last updated: 30 November 2026 (version 1.0.2)
 
 Fillup is a browser extension that fills job application forms from details you save in it. This policy explains what it stores, where, and what it sends. The short version: your details stay in your browser, and Fillup sends nothing about you to anyone.
 
 ## What Fillup stores
 
-Everything you enter on Fillup's profile page: your name, contact details, address, links, date of birth, answers to common application questions (including optional ones such as gender, ethnicity, veteran status and disability), education, work experience, skills, saved answers and resume files.
+Everything you enter on Fillup's profile page: your name, contact details, address, links, date of birth, answers to common application questions (including optional ones such as gender, sexual orientation, ethnicity, veteran status and disability), education, work experience, skills, saved answers and resume files.
 
 ## Where it is stored
 

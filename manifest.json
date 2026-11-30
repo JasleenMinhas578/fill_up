@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fillup: Job Application Autofill",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Autofill job applications in one click from a profile kept only in your browser. Private, free, never submits.",
   "minimum_chrome_version": "116",
   "permissions": [

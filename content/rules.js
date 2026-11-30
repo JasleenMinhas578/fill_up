@@ -36,6 +36,8 @@
     { key: 'dateOfBirth', re: /date of birth|birth ?date|year of birth|birth ?year|\bdob\b|birthday|\bborn\b/, not: /where|place|country|city/, long: true },
     { key: 'citizenship', re: /citizenship|nationality|country of citizen|citizen of which/, long: true },
     { key: 'pronouns', re: /pronoun/, long: true },
+    // Before gender: "Sexual Orientation & Gender Identity" (Workday) asks about orientation.
+    { key: 'orientation', re: /orientation|sexual identity|2slgbtq|lgbtq/, long: true },
     { key: 'gender', re: /gender|\bsex\b/, not: /transgender|orientation/, long: true },
     { key: 'race', re: /\brace\b|ethnic|visible minorit|racial/, long: true },
     { key: 'veteran', re: /veteran|military/, long: true },
@@ -101,7 +103,7 @@
   const DATE_KEYS = new Set(['eduStart', 'eduEnd', 'expStart', 'expEnd', 'startDate', 'dateOfBirth']);
   // Answers with legal weight, and joined lists, are always put in the "Check" list.
   const CHECK_KEYS = new Set(['workAuth', 'sponsorship', 'over18', 'relocate', 'previousEmployee',
-    'veteran', 'disability', 'skills', 'salary']);
+    'veteran', 'disability', 'orientation', 'skills', 'salary']);
 
   const FRIENDLY = {
     firstName: 'first name', middleName: 'middle name', lastName: 'last name', fullName: 'name',
@@ -109,7 +111,7 @@
     address2: 'address line 2', city: 'city', province: 'province / state', postalCode: 'postal code',
     country: 'country', linkedin: 'LinkedIn', github: 'GitHub', website: 'website', twitter: 'X / Twitter', instagram: 'Instagram', dateOfBirth: 'date of birth', citizenship: 'citizenship',
     workAuth: 'work authorization', sponsorship: 'sponsorship', gender: 'gender', pronouns: 'pronouns',
-    race: 'race / ethnicity', veteran: 'veteran status', disability: 'disability', over18: '18 or older',
+    race: 'race / ethnicity', orientation: 'sexual orientation', veteran: 'veteran status', disability: 'disability', over18: '18 or older',
     relocate: 'relocation', startDate: 'start date', salary: 'salary expectation',
     noticePeriod: 'notice period', hearAbout: 'how you heard about the job',
     previousEmployee: 'previous employee', skills: 'skills',
@@ -206,7 +208,8 @@
   const DECLINE = /prefer not|decline|do not wish|don't wish|don t wish|choose not|not to (say|disclose|answer|identify|specify|self identify)|rather not|no answer/;
   const NEG = /\b(not|no|never|don't|don t|do not|none)\b/;
   const SYN = [
-    ['male', 'man', 'm'], ['female', 'woman', 'f'], ['non binary', 'nonbinary', 'non conforming', 'gender non conforming'],
+    ['male', 'man', 'm'], ['female', 'woman', 'f'],
+    ['heterosexual', 'straight', 'heterosexual or straight', 'heterosexual straight'], ['gay or lesbian', 'gay', 'lesbian', 'gay lesbian'], ['non binary', 'nonbinary', 'non conforming', 'gender non conforming'],
     ['canada', 'ca', 'can'], ['united states', 'usa', 'us', 'u.s.', 'u.s.a.', 'united states of america'],
     ['united kingdom', 'uk', 'gb', 'great britain'], ['india', 'in', 'ind'],
     ['alberta', 'ab'], ['british columbia', 'bc'], ['manitoba', 'mb'], ['new brunswick', 'nb'],
@@ -317,6 +320,8 @@
     for (let n = 0; n < row.rungs.length; n++) {
       const rung = row.rungs[n];
       const hits = opts.map((o, i) => (o && (o === rung || hasPhrase(o, rung)) ? i : -1)).filter((i) => i >= 0)
+        // A broader rung ("asian") never lands on a different specific group ("East Asian" for South Asian).
+        .filter((i) => n === 0 || !ETHNIC.some((r) => r !== row && r.rungs[0] !== rung && hasPhrase(r.rungs[0], rung) && hasPhrase(opts[i], r.rungs[0])))
         // "Asian" must not land on "American Indian"-style or two-group options meant for someone else.
         .filter((i) => !(rung === 'asian' && /pacific|american indian/.test(opts[i]) && opts.some((o, j) => j !== i && hasPhrase(o, 'asian'))));
       if (hits.length === 1) return { index: hits[0], sure: n === 0 && opts[hits[0]] === rung };
@@ -359,7 +364,7 @@
     if (['firstName', 'middleName', 'lastName', 'fullName', 'preferredName', 'dateOfBirth'].includes(key)) return 'About you';
     if (['email', 'phone', 'address1', 'address2', 'city', 'province', 'postalCode', 'country'].includes(key)) return 'Contact and address';
     if (['linkedin', 'github', 'website', 'twitter', 'instagram'].includes(key)) return 'Links';
-    if (['gender', 'pronouns', 'race', 'veteran', 'disability', 'citizenship'].includes(key)) return 'Voluntary disclosures';
+    if (['gender', 'pronouns', 'orientation', 'race', 'veteran', 'disability', 'citizenship'].includes(key)) return 'Voluntary disclosures';
     if (key === 'skills') return 'Skills';
     return 'Application questions';
   }
@@ -367,7 +372,7 @@
   // Saved details the AI model may match unknown questions to. Answers with legal
   // weight (work authorization, sponsorship and the like) and dates are left out:
   // the rules already cover their usual wordings, and a wrong one costs too much.
-  const AI_SKIP = new Set(['workAuth', 'sponsorship', 'over18', 'relocate', 'previousEmployee', 'veteran', 'disability',
+  const AI_SKIP = new Set(['workAuth', 'sponsorship', 'over18', 'relocate', 'previousEmployee', 'veteran', 'disability', 'orientation',
     'dateOfBirth', 'startDate', 'fullName']);
   function aiChoices(P) {
     const out = [];
@@ -417,7 +422,16 @@
     return out;
   }
 
+  // Text that only prompts for a choice ("Select One Required", "Choose…", "Search")
+  // and so can't be the question itself.
+  const PLACEHOLDER = /^(select|choose|pick|please (select|choose|pick)|search|select one|choose one|pick one|select an option|choose an option|select an answer|select all that apply|please select one|none selected|no selection|nothing selected|unlabelled field|unlabeled field|type to search|start typing)$/;
+  function isPlaceholderLabel(s) {
+    const t = norm(s).replace(/[.']/g, '').replace(/\b(required|optional)\b/g, '').replace(/\s+/g, ' ').trim();
+    return !t || PLACEHOLDER.test(t);
+  }
+
   const api = {
+    isPlaceholderLabel,
     aiChoices, profileText, applyAiMap,
     category,
     matchExtraLink, matchAnswer, matchEthnicity,

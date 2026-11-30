@@ -73,6 +73,17 @@ async function fill(where) {
     return;
   }
   const profile = await Vault.getProfile();
+  // Answers saved under a prompt instead of a question (by version 1.0.1 and earlier
+  // on Workday) would fill every dropdown with the same answer: drop them.
+  const kept = (profile.custom || []).filter((c) => !FillupRules.isPlaceholderLabel(c.q));
+  if (kept.length !== (profile.custom || []).length) {
+    profile.custom = kept;
+    await editProfile(async () => {
+      const fresh = await Vault.getProfile();
+      fresh.custom = (fresh.custom || []).filter((c) => !FillupRules.isPlaceholderLabel(c.q));
+      await saveProfile(fresh);
+    });
+  }
   let resume = null;
   if (profile.defaultResumeId) {
     try { resume = await Vault.getResume(profile.defaultResumeId); } catch (e) { resume = null; }
@@ -242,7 +253,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
           for (const t of typed) {
             // The page controls these, so they pass the same checks as the profile page.
             const rq = FillupSchema.check('answer.q', t.q), ra = FillupSchema.check('answer.a', t.a);
-            if (!rq.ok || !ra.ok || !rq.value || !ra.value) continue;
+            if (!rq.ok || !ra.ok || !rq.value || !ra.value || FillupRules.isPlaceholderLabel(rq.value)) continue;
             const q = FillupRules.norm(rq.value);
             if (!q) continue;
             const old = profile.custom.find((c) => FillupRules.norm(c.q) === q);
@@ -284,6 +295,8 @@ function remember(msg, out) {
       profile[area][msg.key] = r.value;
       said = FillupRules.friendly(msg.key);
     } else {
+      // "Select One Required" and the like would match every such field on every form.
+      if (FillupRules.isPlaceholderLabel(msg.label)) { out.notSaved = 'This question has no clear wording on the page, so the answer was filled but not saved.'; return null; }
       const r = FillupSchema.check('answer.a', value);
       if (!r.ok) { out.notSaved = r.message; return null; }
       const q = FillupRules.norm(msg.label);

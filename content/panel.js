@@ -222,7 +222,8 @@
       } else {
         input = el('input', { type: 'text', 'aria-label': `Answer for "${it.label}"`, placeholder: 'Type your answer' });
       }
-      const keep = el('input', { type: 'checkbox', checked: true });
+      // A question with no clear wording on the page can't be remembered: the answer would land on every such field.
+      const keep = el('input', { type: 'checkbox', checked: !it.noRemember });
       const err = el('div', { class: 'err', role: 'alert' });
       input.dataset.k = 'in' + id(it);
       const fill = el('button', { class: 'fill', type: 'button', text: 'Fill', 'data-k': 'fill' + id(it) });
@@ -261,7 +262,7 @@
           say('Draft ready. Edit it so it sounds like you, then press Fill.');
         } });
       }
-      wrap.append(el('div', { class: 'edit' }, input, fill, draftBtn, el('label', { class: 'keep' }, keep, 'Remember'), err));
+      wrap.append(el('div', { class: 'edit' }, input, fill, draftBtn, it.noRemember ? el('span') : el('label', { class: 'keep' }, keep, 'Remember'), err));
       return wrap;
     }
 

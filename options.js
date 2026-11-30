@@ -48,6 +48,7 @@
     ['citizenship', 'Country of citizenship'],
     ['gender', 'Gender', { list: 'dl-gender' }],
     ['pronouns', 'Pronouns'],
+    ['orientation', 'Sexual orientation', { list: 'dl-orientation' }],
     ['race', 'Race / ethnicity', { list: 'dl-race' }],
     ['veteran', 'Veteran', { options: YNP }],
     ['disability', 'Disability', { options: YNP }],
@@ -66,6 +67,7 @@
     ['description', 'Description', { textarea: true, wide: true }],
   ];
   const GENDERS = ['Male', 'Female', 'Non-binary', 'Prefer not to say'];
+  const ORIENTATIONS = ['Heterosexual / straight', 'Gay or lesbian', 'Bisexual', 'Queer', 'Asexual', 'Another orientation', 'Prefer not to say'];
   const RACES = ['Asian', 'South Asian', 'East Asian', 'Southeast Asian', 'Black or African American', 'Hispanic or Latino', 'Indigenous',
     'Middle Eastern', 'White', 'Two or more races', 'Prefer not to say'];
 
@@ -795,7 +797,8 @@
 
   function render() {
     const lists = [h('datalist', { id: 'dl-gender' }, GENDERS.map((g) => h('option', { value: g }))),
-      h('datalist', { id: 'dl-race' }, RACES.map((g) => h('option', { value: g })))];
+      h('datalist', { id: 'dl-race' }, RACES.map((g) => h('option', { value: g }))),
+      h('datalist', { id: 'dl-orientation' }, ORIENTATIONS.map((g) => h('option', { value: g })))];
     const of = (obj, defs) => () => `${defs.filter((d) => obj[d[0]]).length}/${defs.length}`;
     const n = (key) => () => String(profile[key].length);
     navDefs = [
