@@ -375,7 +375,7 @@
   // Open the box's list and pick the choice matching value. A sure match on the
   // first page is taken; otherwise the box is searched, as a person would, and only
   // then a looser match from the first page. Confirmed only when its chip appears.
-  async function pickPrompt(el, value, key) {
+  async function pickPrompt(el, value, key, searchOnly) {
     const press = (k, code) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, keyCode: code, bubbles: true }));
     const listed = async (before) => {
       let opts = [];
@@ -403,8 +403,10 @@
       const confirmed = chipsOf(el).some((c) => R.norm(c).includes(want) || want.includes(R.norm(c)));
       return { ok: true, text, sure, confirmed };
     };
-    const first = await open(null);
+    // A skills box lists nothing until you type, so go straight to searching.
+    const first = searchOnly ? { opts: [], texts: [], mo: null } : await open(null);
     if (!first) return { why: 'Could not use this field: choose it yourself' };
+    if (searchOnly) safeClick(el);
     if (first.mo && first.mo.sure) return finish(first.opts[first.mo.index], first.texts[first.mo.index], true);
     // Search with the answer's first real word ("Heterosexual / straight" → "Heterosexual").
     const word = (clean(value).match(/[\p{L}\p{N}][\p{L}\p{N}'-]{2,}/u) || [clean(value)])[0];
@@ -614,7 +616,9 @@
         }
         const d = decide(desc);
         if (d.reason) { add(el, 'prompt', rawLabel, 'none', d.reason); continue; }
-        pending.push({ el, lab: rawLabel, d, cat, prompt: true });
+        // A skills box takes one chip per skill.
+        const many = d.key === 'skills' ? (P.skills || []).filter(Boolean).slice(0, 20) : null;
+        pending.push({ el, lab: rawLabel, d, cat, prompt: true, many });
         continue;
       }
       if (SKIP_ATTR.test(desc.attr) || (desc.label.length < 40 && SKIP_ATTR.test(desc.label))) continue;
@@ -717,6 +721,18 @@
     }
 
     for (const p of pending) {
+      if (p.many) {
+        const added = [];
+        for (const skill of p.many) {
+          const res = await pickPrompt(p.el, skill, 'skills', true);
+          if (res.ok && res.confirmed) added.push(res.text);
+        }
+        if (!added.length) { add(p.el, 'prompt', p.lab, 'none', 'None of your skills were in its list: add them yourself'); continue; }
+        mark(promptBox(p.el), 'check');
+        stamp(p.el, 'check');
+        add(p.el, 'prompt', p.lab, 'check', `Added ${added.length} of ${p.many.length} skills: ${added.join(', ')}`, { cat: p.cat });
+        continue;
+      }
       const kind = p.prompt ? 'prompt' : 'custom';
       const res = p.prompt ? await pickPrompt(p.el, p.d.value, p.d.key) : await pickFromList(p.el, p.d.value, p.d.key);
       if (!res.ok) { add(p.el, kind, p.lab, 'none', res.why); continue; }

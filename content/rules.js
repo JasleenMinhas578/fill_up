@@ -7,6 +7,7 @@
   function norm(s) {
     return String(s == null ? '' : s)
       .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'")   // curly apostrophes: "Bachelor’s" is "Bachelor's"
       .replace(/([a-z])([A-Z])/g, '$1 $2')
       .toLowerCase()
       .replace(/[_\-\/]+/g, ' ')
@@ -216,7 +217,7 @@
     ['newfoundland and labrador', 'nl', 'newfoundland'], ['nova scotia', 'ns'], ['ontario', 'on'],
     ['prince edward island', 'pe', 'pei'], ['quebec', 'qc'], ['saskatchewan', 'sk'],
     ['northwest territories', 'nt'], ['nunavut', 'nu'], ['yukon', 'yt'],
-    ['bachelor', "bachelor's", 'bachelors', "bachelor's degree", 'bachelors degree', 'bachelor degree', 'undergraduate',
+    ['bachelor', "bachelor's", 'bachelors', "bachelor's degree", 'bachelors degree', 'bachelor degree', 'undergraduate', 'undergraduate degree',
       'bachelor of engineering', 'bachelor of science', 'bachelor of arts', 'bachelor of technology', 'bachelor of commerce',
       'b.eng', 'b.e.', 'b.sc', 'bsc', 'b.tech', 'btech', 'b.a.', 'ba', 'bs', 'be'],
     ['master', "master's", 'masters', "master's degree", 'masters degree', 'master degree', 'graduate degree',

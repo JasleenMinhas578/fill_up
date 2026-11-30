@@ -260,7 +260,8 @@ let dbg = null;
     <ul role="listbox" id="q2x" hidden><li role="option">Yes</li><li role="option">No</li></ul>
     ${[['eth', 'Ethnicity', ['Black', 'East Asian', 'White', 'South Asian including origins or ancestry from India, Bangladesh, Pakistan, Sri Lanka or another country/region (Canada)'], ''],
       ['dis', 'Disability', ['Yes (Canada)', 'No (Canada)'], 'No (Canada)'],
-      ['ori', 'Sexual Orientation &amp; Gender Identity', ['Asexual', 'Bisexual', 'Gay', 'Heterosexual', 'Lesbian', 'I prefer not to answer'], '']].map(([id, lab, opts, chip]) => `
+      ['ori', 'Sexual Orientation &amp; Gender Identity', ['Asexual', 'Bisexual', 'Gay', 'Heterosexual', 'Lesbian', 'I prefer not to answer'], ''],
+      ['skl', 'Type to Add Skills', ['Java', 'JavaScript', 'Python (Programming Language)', 'PySpark', 'SQL', 'MySQL'], '']].map(([id, lab, opts, chip]) => `
     <div data-automation-id="formField-${id}"><label for="${id}">${lab}</label>
       <div data-automation-id="multiSelectContainer"><div data-automation-id="multiselectInputContainer">
         <ul id="${id}c">${chip ? `<li><div data-automation-id="selectedItem" aria-label="${chip}">${chip}<span>×</span></div></li>` : ''}</ul>
@@ -291,6 +292,10 @@ let dbg = null;
   ok(!wdItem(/^Disability/), 'an existing chip counts as already filled');
   eq(await chipsIn('ori'), ['Heterosexual'], 'orientation picked');
   eq(wdItem(/Orientation/).status, 'check', 'orientation is always to check');
+  eq((await chipsIn('skl')).sort(), ['Python (Programming Language)', 'SQL'], 'one chip per saved skill');
+  eq(wdItem(/Skills/).detail, 'Added 2 of 2 skills: Python (Programming Language), SQL');
+  eq(R.norm('Bachelor’s Degree'), "bachelor's degree", 'curly apostrophes count as straight ones');
+  eq(opt('Bachelor of Engineering', ['High School', 'Bachelor’s Degree', 'Master’s Degree']), 'Bachelor’s Degree');
   eq(await page.inputValue('#site'), '', 'the header search bar is left alone');
   ok(!wdRep.items.some((i) => /Search jobs/.test(i.label)), 'and not listed');
   // a field with no readable question can't be remembered; one with real wording can
