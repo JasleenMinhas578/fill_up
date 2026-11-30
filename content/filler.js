@@ -281,13 +281,26 @@
       if (el.tagName === 'BUTTON' && el.type === 'submit' && el.form) return false;
       if (NEVER_CLICK.test(el.getAttribute('aria-label') || '') || el.matches('[type="submit"]')) return false;
     }
+    // Click the way a mouse does: on whatever is drawn at the middle of the
+    // element (Workday listens on the text inside its options, not the option),
+    // with real coordinates, the button held, and focus moving on mousedown.
     // Some widget libraries (react-select, MUI) open on mousedown, not click.
-    const at = { bubbles: true, cancelable: true, composed: true, button: 0 };
-    el.dispatchEvent(new PointerEvent('pointerdown', at));
-    el.dispatchEvent(new MouseEvent('mousedown', at));
-    el.dispatchEvent(new PointerEvent('pointerup', at));
-    el.dispatchEvent(new MouseEvent('mouseup', at));
-    el.click();
+    const r = el.getBoundingClientRect();
+    const x = r.left + Math.min(r.width / 2, 24), y = r.top + r.height / 2;
+    let target = el;
+    const root = el.getRootNode();
+    const hit = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
+    if (hit && hit !== el && el.contains(hit)) target = hit;
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 1, detail: 1, clientX: x, clientY: y };
+    const up = Object.assign({}, at, { buttons: 0 });
+    const pt = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    target.dispatchEvent(new PointerEvent('pointerdown', Object.assign({}, at, pt)));
+    target.dispatchEvent(new MouseEvent('mousedown', at));
+    const focusable = target.closest('input,select,textarea,button,a[href],[tabindex]');
+    if (focusable && focusable !== document.activeElement) { try { focusable.focus({ preventScroll: true }); } catch (e) { /* not focusable */ } }
+    target.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, up, pt)));
+    target.dispatchEvent(new MouseEvent('mouseup', up));
+    target.dispatchEvent(new MouseEvent('click', up));
     return true;
   }
 
@@ -322,7 +335,9 @@
 
   // Choices on screen now. A list that does not say which dropdown it belongs to
   // counts only if it appeared after the dropdown was used.
-  const shownOptions = () => new Set(deepAll(OPTION).filter(visible));
+  // Workday's chips are role="option" too, inside the box's list of picked items: never choices.
+  const choices = () => deepAll(OPTION).filter((o) => !o.closest('[data-automation-id="selectedItemList"]'));
+  const shownOptions = () => new Set(choices().filter(visible));
 
   // The list el opened (by a click, or by typing into a search box): click the
   // choice that matches value. before: shownOptions() from just before el was used.
@@ -332,7 +347,7 @@
       await sleep(120);
       const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
       const box = id && byId(el, id);
-      opts = (box ? [...box.querySelectorAll(OPTION)] : deepAll(OPTION).filter((o) => !before.has(o))).filter(visible);
+      opts = (box ? [...box.querySelectorAll(OPTION)] : choices().filter((o) => !before.has(o))).filter(visible);
       // An option wrapping another option (Workday) counts once, as the outer one.
       opts = opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
     }
@@ -377,52 +392,75 @@
   // then a looser match from the first page. Confirmed only when its chip appears.
   async function pickPrompt(el, value, key, searchOnly) {
     const press = (k, code) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, keyCode: code, bubbles: true }));
-    const listed = async (before) => {
+    const current = () => {
+      const opts = choices().filter(visible);
+      return opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
+    };
+    const noItems = () => deepAll('[data-automation-id="activeListContainer"] *,[role="listbox"] *').some((n) => !n.children.length && /^no (items|results|matches)/i.test(clean(n.textContent)) && visible(n));
+    const read = (opts) => { const texts = opts.map((o) => clean(o.textContent)); return { opts, texts, mo: opts.length ? R.matchAnswer(value, texts, key) : null }; };
+    // Click the box open and wait for its list.
+    const open = async () => {
+      const before = new Set(current());
+      if (!safeClick(el)) return null;
       let opts = [];
-      for (let i = 0; i < 12 && !opts.length; i++) {
-        await sleep(120);
-        opts = deepAll(OPTION).filter((o) => !before.has(o) && visible(o));
-        opts = opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
+      for (let i = 0; i < 12 && !opts.length; i++) { await sleep(120); opts = current().filter((o) => !before.has(o)); }
+      return read(opts);
+    };
+    // Type a search and press Enter. Workday asks its server, so wait until the
+    // list changes (up to 5 s), or until it says there's nothing.
+    const search = async (q) => {
+      const was = current().map((o) => clean(o.textContent)).join('|');
+      setValue(el, q);
+      press('Enter', 13);
+      let opts = [];
+      for (let i = 0; i < 40; i++) {
+        await sleep(125);
+        opts = current();
+        if (opts.length && opts.map((o) => clean(o.textContent)).join('|') !== was) break;
+        if (noItems()) { opts = []; break; }
       }
-      return opts;
+      return read(opts);
     };
-    const open = async (query) => {
-      const before = shownOptions();
-      if (query == null) { if (!safeClick(el)) return null; } else { setValue(el, query); press('Enter', 13); }
-      const opts = await listed(before);
-      const texts = opts.map((o) => clean(o.textContent));
-      return { opts, texts, mo: opts.length ? R.matchAnswer(value, texts, key) : null };
-    };
-    const finish = async (o, text, sure) => {
-      safeClick(o);
-      await sleep(250);
+    // Lists that close only when you click elsewhere: click an empty spot of the page.
+    const closeLists = async () => {
       if (el.value) setValue(el, '');
       press('Escape', 27);
+      if (choices().some(visible)) {
+        const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, clientX: 1, clientY: 1 };
+        for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.body.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, at));
+      }
       el.blur();
+      await sleep(150);
+    };
+    const finish = async (o, text, sure) => {
+      const had = chipsOf(el).length;
+      safeClick(o);
       const want = R.norm(text);
-      const confirmed = chipsOf(el).some((c) => R.norm(c).includes(want) || want.includes(R.norm(c)));
+      const match = () => chipsOf(el).some((c) => R.norm(c).includes(want) || want.includes(R.norm(c)));
+      for (let i = 0; i < 12 && !match() && chipsOf(el).length === had; i++) await sleep(125);
+      const confirmed = match();
+      await closeLists();
       return { ok: true, text, sure, confirmed };
     };
     // A skills box lists nothing until you type, so go straight to searching.
-    const first = searchOnly ? { opts: [], texts: [], mo: null } : await open(null);
-    if (!first) return { why: 'Could not use this field: choose it yourself' };
+    let first = { opts: [], texts: [], mo: null };
     if (searchOnly) safeClick(el);
+    else first = await open();
+    if (!first) return { why: 'Could not use this field: choose it yourself' };
     if (first.mo && first.mo.sure) return finish(first.opts[first.mo.index], first.texts[first.mo.index], true);
     // Search with the answer's first real word ("Heterosexual / straight" → "Heterosexual").
     const word = (clean(value).match(/[\p{L}\p{N}][\p{L}\p{N}'-]{2,}/u) || [clean(value)])[0];
-    const found = await open(word);
+    const found = await search(word);
     if (found.mo) return finish(found.opts[found.mo.index], found.texts[found.mo.index], found.mo.sure);
     if (first.mo) {
       // The search didn't help: go back to the first page and take its looser match.
-      setValue(el, '');
-      const again = await open(null);
-      const i = again && again.texts.indexOf(first.texts[first.mo.index]);
-      if (again && i >= 0) return finish(again.opts[i], again.texts[i], false);
+      await closeLists();
+      const again = await open();
+      const i = again ? again.texts.indexOf(first.texts[first.mo.index]) : -1;
+      if (i >= 0) return finish(again.opts[i], again.texts[i], false);
     }
-    if (el.value) setValue(el, '');
-    press('Escape', 27);
-    el.blur();
-    if (!first.opts.length && !found.opts.length) return { why: 'Could not open this list: choose it yourself' };
+    await closeLists();
+    if (!first.opts.length && !found.opts.length) return { why: `Nothing in its list matched "${word}": choose it yourself` };
     return { why: `No option matches "${value}"` };
   }
 

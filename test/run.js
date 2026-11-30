@@ -264,20 +264,27 @@ let dbg = null;
       ['skl', 'Type to Add Skills', ['Java', 'JavaScript', 'Python (Programming Language)', 'PySpark', 'SQL', 'MySQL'], '']].map(([id, lab, opts, chip]) => `
     <div data-automation-id="formField-${id}"><label for="${id}">${lab}</label>
       <div data-automation-id="multiSelectContainer"><div data-automation-id="multiselectInputContainer">
-        <ul id="${id}c">${chip ? `<li><div data-automation-id="selectedItem" aria-label="${chip}">${chip}<span>×</span></div></li>` : ''}</ul>
+        <ul id="${id}c" role="listbox" data-automation-id="selectedItemList">${chip ? `<li><div role="option" data-automation-id="selectedItem" aria-label="${chip}"><p data-automation-id="promptOption">${chip}</p><span>×</span></div></li>` : ''}</ul>
         <input id="${id}" type="text" data-uxi-widget-type="selectinput" data-automation-id="searchBox" placeholder="Search" autocomplete="off" data-opts='${JSON.stringify(opts)}'>
         <span data-automation-id="promptIcon">☰</span></div></div></div>`).join('')}
-    <div id="pop" role="listbox" hidden></div>
+    <div id="pop" role="listbox" data-automation-id="activeListContainer" hidden></div>
     <script>
-      // Like Workday: the list first shows only a few choices; Enter searches what was typed.
+      // Like Workday: options are role="option" rows with the text in a promptOption inside
+      // (chips are role="option" too); the list first shows a few choices; Enter asks the
+      // "server", which answers after a moment or says "No Items."; Escape doesn't close the
+      // list, a click elsewhere does; a click on the text picks it.
       let cur = null;
-      const show = (list) => { pop.replaceChildren(...list.map((t) => { const o = document.createElement('div'); o.setAttribute('data-automation-id', 'promptOption'); o.setAttribute('role', 'option'); o.textContent = t; return o; })); pop.hidden = false; };
+      const show = (list) => { pop.replaceChildren(...(list.length ? list.map((t) => { const o = document.createElement('div'); o.setAttribute('role', 'option');
+        o.innerHTML = '<div data-automation-id="promptLeafNode" tabindex="-1"><input type="radio" tabindex="-1"><div data-automation-id="promptOption"></div></div>';
+        o.querySelector('[data-automation-id=promptOption]').textContent = t; return o; }) : [Object.assign(document.createElement('p'), { textContent: 'No Items.' })])); pop.hidden = false; };
       document.querySelectorAll('[data-uxi-widget-type]').forEach((inp) => {
         inp.addEventListener('click', () => { cur = inp; show(JSON.parse(inp.dataset.opts).slice(0, 3)); });
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { cur = inp; show(JSON.parse(inp.dataset.opts).filter((t) => t.toLowerCase().includes(inp.value.toLowerCase()))); } if (e.key === 'Escape') pop.hidden = true; });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { cur = inp; pop.replaceChildren(); const q = inp.value.toLowerCase();
+          setTimeout(() => show(JSON.parse(inp.dataset.opts).filter((t) => t.toLowerCase().includes(q))), 600); } });
       });
-      pop.addEventListener('click', (e) => { const t = e.target.closest('[data-automation-id=promptOption]').textContent;
-        document.getElementById(cur.id + 'c').insertAdjacentHTML('beforeend', '<li><div data-automation-id="selectedItem"></div></li>');
+      document.addEventListener('mousedown', (e) => { if (!pop.contains(e.target) && !e.target.closest('[data-uxi-widget-type]')) pop.hidden = true; });
+      pop.addEventListener('click', (e) => { const p = e.target.closest('[data-automation-id=promptOption]'); if (!p) return; const t = p.textContent;
+        document.getElementById(cur.id + 'c').insertAdjacentHTML('beforeend', '<li><div role="option" data-automation-id="selectedItem"></div></li>');
         const chip = document.getElementById(cur.id + 'c').lastElementChild.firstElementChild; chip.setAttribute('aria-label', t); chip.textContent = t; });
     </script>`);
   const wdRep = await page.evaluate(async (d) => { const r = await window.__fillup.run(d); window.__fillupPanel.show(r); return r; }, { profile: wd, resume });
@@ -296,6 +303,7 @@ let dbg = null;
   eq(wdItem(/Skills/).detail, 'Added 2 of 2 skills: Python (Programming Language), SQL');
   eq(R.norm('Bachelor’s Degree'), "bachelor's degree", 'curly apostrophes count as straight ones');
   eq(opt('Bachelor of Engineering', ['High School', 'Bachelor’s Degree', 'Master’s Degree']), 'Bachelor’s Degree');
+  eq(await page.isHidden('#pop'), true, 'the list is closed afterwards');
   eq(await page.inputValue('#site'), '', 'the header search bar is left alone');
   ok(!wdRep.items.some((i) => /Search jobs/.test(i.label)), 'and not listed');
   // a field with no readable question can't be remembered; one with real wording can
