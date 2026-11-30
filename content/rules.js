@@ -333,7 +333,29 @@
 
   // For ethnicity, loose word matching is unsafe ("Indian" would land on
   // "American Indian"), so a known group is matched only through its own ladder.
+  // Skill lists (Workday's) name skills like "Python (Programming Language)" and
+  // "Structured Query Language (SQL)", next to look-alikes ("Python IDLE", "U-SQL").
+  function matchSkill(value, options) {
+    const v = norm(value);
+    if (!v) return null;
+    const opts = options.map(norm);
+    const exact = opts.indexOf(v);
+    if (exact >= 0) return { index: exact, sure: true };
+    // The name outside or inside the brackets is the skill itself (read from the raw text: norm drops brackets).
+    const parts = options.map((o) => { const m = /^(.*?)\s*\((.*)\)\s*$/.exec(String(o)); return m ? [norm(m[1]), norm(m[2])] : [norm(o), '']; });
+    const named = parts.map((p, i) => (p.includes(v) ? i : -1)).filter((i) => i >= 0);
+    if (named.length) return { index: named.sort((x, y) => opts[x].length - opts[y].length)[0], sure: true };
+    // Otherwise the option holding the whole skill with the fewest extra words, a maker's
+    // name in front ("Microsoft Power BI") before a variant after ("Power BI Desktop").
+    const extra = (i) => tokens(parts[i][0]).length - tokens(v).length;
+    const holds = parts.map((p, i) => (hasPhrase(p[0], v) && extra(i) <= 1 ? i : -1)).filter((i) => i >= 0);
+    const rank = (i) => extra(i) * 2 + (parts[i][0].endsWith(' ' + v) ? 0 : 1);
+    if (holds.length) return { index: holds.sort((x, y) => rank(x) - rank(y) || opts[x].length - opts[y].length)[0], sure: false };
+    return null;
+  }
+
   function matchAnswer(value, options, key) {
+    if (key === 'skills') return matchSkill(value, options);
     if (key === 'race') {
       const v = norm(value);
       const exact = options.map(norm).indexOf(v);
