@@ -121,7 +121,7 @@
     const classify = (s) => (/educat|school/i.test(s) ? 'education'
       : /experience|employment|work.?history/i.test(s) ? 'experience' : null);
     let p = el.parentElement;
-    for (let i = 0; i < 10 && p && p !== document.body; i++, p = p.parentElement) {
+    for (let i = 0; i < 18 && p && p !== document.body; i++, p = p.parentElement) {
       // Workday names its sections through aria-labelledby (the "Work Experience" heading).
       const named = (p.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => labelText(byId(p, id))).join(' ');
       const own = classify([p.id, typeof p.className === 'string' ? p.className : '',
@@ -439,7 +439,10 @@
       const opts = choices().filter(visible);
       return opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
     };
-    const noItems = () => deepAll('[data-automation-id="activeListContainer"] *,[role="listbox"] *').some((n) => !n.children.length && /^no (items|results|matches)/i.test(clean(n.textContent)) && visible(n));
+    // An open list that says it found nothing. Only open lists are read, and only their
+    // text: checking every node's visibility made big Workday pages freeze.
+    const noItems = () => deepAll('[data-automation-id="activeListContainer"],[role="listbox"]')
+      .some((l) => !l.closest('[data-automation-id="selectedItemList"]') && /^no (items|results|matches)\b/i.test(clean(l.textContent)) && drawn(l));
     const read = (opts) => { const texts = opts.map((o) => clean(o.textContent)); return { opts, texts, mo: opts.length ? R.matchAnswer(value, texts, key) : null }; };
     // Click the box open and wait for its list.
     const open = async () => {
@@ -627,7 +630,9 @@
       // belongs to the same job or school, so they share one entry number.
       const piece = /\b(month|year|day|mm|yyyy|dd)\b/.test(R.norm(rawLabel) + ' ' + attr);
       const group = piece ? ((el.id || '').replace(/[-_]*(date)?[-_]*section[-_]*(month|year|day).*$/i, '').replace(/[-_]*(month|year|day)[-_]*(input)?$/i, '') || el.parentElement) : null;
-      return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section: sectionOf(el), group };
+      // The field's own name can say which section it is in ("workExperience-3--roleDescription").
+      const section = sectionOf(el) || (/\b(education|school)\b/.test(attr) ? 'education' : /\b(work ?experience|employment)\b/.test(attr) ? 'experience' : null);
+      return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section, group };
     }
 
     for (const el of fields) {
