@@ -121,7 +121,7 @@
     const classify = (s) => (/educat|school/i.test(s) ? 'education'
       : /experience|employment|work.?history/i.test(s) ? 'experience' : null);
     let p = el.parentElement;
-    for (let i = 0; i < 10 && p && p !== document.body; i++, p = p.parentElement) {
+    for (let i = 0; i < 18 && p && p !== document.body; i++, p = p.parentElement) {
       // Workday names its sections through aria-labelledby (the "Work Experience" heading).
       const named = (p.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => labelText(byId(p, id))).join(' ');
       const own = classify([p.id, typeof p.className === 'string' ? p.className : '',
@@ -319,6 +319,15 @@
     target.dispatchEvent(new MouseEvent('click', up));
   }
 
+  // An open pop-up list (Workday's stay open until you click elsewhere) covers the fields
+  // below it: close it with a click on an empty spot of the page.
+  function closeOpenLists() {
+    if (!choices().some(visible) && !deepAll('[data-automation-id="activeListContainer"]').some(drawn)) return false;
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, clientX: 1, clientY: 1 };
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.body.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, at));
+    return true;
+  }
+
   // A section's own "Add" / "Add another" button for jobs or schools (never a link,
   // and never a button that would send a form).
   function addButton(sec) {
@@ -379,8 +388,11 @@
   // Choices on screen now. A list that does not say which dropdown it belongs to
   // counts only if it appeared after the dropdown was used.
   // Workday's chips are role="option" too, inside the box's list of picked items: never choices.
-  const choices = () => deepAll(OPTION).filter((o) => !o.closest('[data-automation-id="selectedItemList"]'));
-  const shownOptions = () => new Set(choices().filter(visible));
+  // An empty Workday list shows a "No Items." row marked as an option: not a choice either.
+  const choices = () => deepAll(OPTION).filter((o) => !o.closest('[data-automation-id="selectedItemList"]') && !/^no (items|results|matches)\b/i.test(clean(o.textContent)));
+  // A choice is on show when it is visible, or sits in an open list that is (long lists scroll).
+  const shownChoice = (o) => visible(o) || (() => { const l = o.closest('[role="listbox"],[data-automation-id="activeListContainer"]'); return !!l && drawn(l); })();
+  const shownOptions = () => new Set(choices().filter(shownChoice));
 
   // The list el opened (by a click, or by typing into a search box): click the
   // choice that matches value. before: shownOptions() from just before el was used.
@@ -390,7 +402,9 @@
       await sleep(120);
       const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
       const box = id && byId(el, id);
-      opts = (box ? [...box.querySelectorAll(OPTION)] : choices().filter((o) => !before.has(o))).filter(visible);
+      // Choices scrolled out of an open list's view are still choices: the list is what must be on screen.
+      opts = box ? (drawn(box) ? [...box.querySelectorAll(OPTION)].filter((o) => !/^no (items|results|matches)\b/i.test(clean(o.textContent))) : [])
+        : choices().filter((o) => !before.has(o) && shownChoice(o));
       // An option wrapping another option (Workday) counts once, as the outer one.
       opts = opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
     }
@@ -436,10 +450,13 @@
   async function pickPrompt(el, value, key, searchOnly) {
     const press = (k, code) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, keyCode: code, bubbles: true }));
     const current = () => {
-      const opts = choices().filter(visible);
+      const opts = choices().filter(shownChoice);
       return opts.filter((o) => !opts.some((p) => p !== o && p.contains(o)));
     };
-    const noItems = () => deepAll('[data-automation-id="activeListContainer"] *,[role="listbox"] *').some((n) => !n.children.length && /^no (items|results|matches)/i.test(clean(n.textContent)) && visible(n));
+    // An open list that says it found nothing. Only open lists are read, and only their
+    // text: checking every node's visibility made big Workday pages freeze.
+    const noItems = () => deepAll('[data-automation-id="activeListContainer"],[role="listbox"]')
+      .some((l) => !l.closest('[data-automation-id="selectedItemList"]') && /^no (items|results|matches)\b/i.test(clean(l.textContent)) && drawn(l));
     const read = (opts) => { const texts = opts.map((o) => clean(o.textContent)); return { opts, texts, mo: opts.length ? R.matchAnswer(value, texts, key) : null }; };
     // Click the box open and wait for its list.
     const open = async () => {
@@ -451,15 +468,25 @@
     };
     // Type a search and press Enter. Workday asks its server, so wait until the
     // list changes (up to 5 s), or until it says there's nothing.
+    // When the search finds exactly one match, Workday picks it on Enter and closes the
+    // list: a new chip is the answer then.
     const search = async (q) => {
       const was = current().map((o) => clean(o.textContent)).join('|');
+      const chipsBefore = chipsOf(el);
       typeInto(el, q);
       let opts = [];
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 48; i++) {
         await sleep(125);
+        const chips = chipsOf(el);
+        if (chips.length > chipsBefore.length) {
+          const t = chips.find((c) => !chipsBefore.includes(c)) || chips[chips.length - 1];
+          const mo = R.matchAnswer(value, [t], key);
+          return { opts: [], texts: [], mo: null, chip: t, sure: !!(mo && mo.sure) };
+        }
         opts = current();
         if (opts.length && opts.map((o) => clean(o.textContent)).join('|') !== was) break;
-        if (noItems()) { opts = []; break; }
+        // The list says it found nothing (the empty list opened by the click says so too, so wait a moment first).
+        if (i >= 12 && noItems()) { opts = []; break; }
       }
       return read(opts);
     };
@@ -494,8 +521,16 @@
     // its first real word ("Heterosexual / straight" → "Heterosexual").
     const word = (clean(value).match(/[\p{L}\p{N}][\p{L}\p{N}'-]{2,}/u) || [clean(value)])[0];
     let found = { opts: [], texts: [], mo: null };
-    if (clean(value).length <= 50 && clean(value) !== word) found = await search(clean(value));
-    if (!found.mo) found = await search(word);
+    const picked = async (f) => { await closeLists(); return { ok: true, text: f.chip, sure: f.sure, confirmed: true }; };
+    if (clean(value).length <= 50 && clean(value) !== word) {
+      found = await search(clean(value));
+      if (found.chip) return picked(found);
+    }
+    if (!found.mo) {
+      if (!current().length) safeClick(el);   // the list closed: open it again before the next search
+      found = await search(word);
+      if (found.chip) return picked(found);
+    }
     if (found.mo) return finish(found.opts[found.mo.index], found.texts[found.mo.index], found.mo.sure);
     if (first.mo) {
       // The search didn't help: go back to the first page and take its looser match.
@@ -560,6 +595,7 @@
     const pending = [];   // custom dropdowns to open after the first pass
     const retry = [];     // fields with other layouts to try if the form rejects the first
     const watch = [];     // everything typed in, to check for form errors afterwards
+    if (closeOpenLists()) await sleep(300);
     const fields = collect(document, []);
     // Another field asks for the country code, so the phone number goes in without it.
     const codeField = (phone) => !/\binclud/i.test(labelFor(phone)) && fields.some((n) =>
@@ -627,7 +663,9 @@
       // belongs to the same job or school, so they share one entry number.
       const piece = /\b(month|year|day|mm|yyyy|dd)\b/.test(R.norm(rawLabel) + ' ' + attr);
       const group = piece ? ((el.id || '').replace(/[-_]*(date)?[-_]*section[-_]*(month|year|day).*$/i, '').replace(/[-_]*(month|year|day)[-_]*(input)?$/i, '') || el.parentElement) : null;
-      return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section: sectionOf(el), group };
+      // The field's own name can say which section it is in ("workExperience-3--roleDescription").
+      const section = sectionOf(el) || (/\b(education|school)\b/.test(attr) ? 'education' : /\b(work ?experience|employment)\b/.test(attr) ? 'experience' : null);
+      return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section, group };
     }
 
     for (const el of fields) {
@@ -651,6 +689,8 @@
         if (el.closest('header,nav,footer,[role="banner"],[role="navigation"],[role="menubar"],[role="menu"]')) continue;
         const lab = inner.map(labelFor).find(Boolean) || labelFor(el) || '';
         if (!lab) continue;
+        // Often only Fillup's own last list is in the way: close it and look again.
+        if (covered(el)) { closeOpenLists(); await sleep(300); }
         if (covered(el)) { add(el, 'hint', lab, 'none', HIDDEN); continue; }
         const shown = labelText(el);
         if (shown && shown !== lab && !EMPTY_CHOICE.test(shown)) {
@@ -664,6 +704,28 @@
         if (d.reason) { add(el, 'custom', lab, 'none', d.reason); continue; }
         pending.push({ el, lab, d, cat });
         continue;
+      }
+      // The one checkbox Fillup ticks: a job entry's "I currently work here", for a saved
+      // job with no end date. It is ticked only, never unticked.
+      // Workday draws its own box and hides the real one (opacity 0): its visible label counts.
+      if (type === 'checkbox' && !el.disabled && !el.checked && (visible(el) || [...(el.labels || [])].some(visible) || (drawn(el.parentElement) && !covered(el.parentElement)))) {
+        const lab = labelFor(el);
+        const desc = describe(el, lab);
+        const m = desc.section === 'experience' ? R.matchKey(desc) : null;
+        if (m && m.key === 'expCurrent') {
+          const d = decide(desc);
+          if (d.value === 'Yes') {
+            mouseClick(el);
+            await sleep(300);
+            if (el.checked) {
+              st.undo.push({ kind: 'radio', el });
+              stamp(el, 'filled');
+              mark(el.closest('label') || el.parentElement || el, 'filled');
+              add(el, 'text', lab, 'filled', 'Ticked: you still work here');
+            }
+          }
+          continue;
+        }
       }
       if (tag === 'INPUT' && SKIP_TYPES.has(type)) continue;
       if (el.disabled || el.readOnly) continue;
@@ -759,7 +821,11 @@
       // widget was found for it, set the hidden list itself and ask for a check.
       let hiddenList = false;
       if (drawn(el) && covered(el)) { add(el, 'hint', rawLabel || el.name, 'none', HIDDEN); continue; }
-      if (!visible(el)) {
+      // Workday's month and year boxes are near-zero inputs inside the visible "MM" and
+      // "YYYY" pieces a person clicks: the piece holding only this box counts as the box.
+      const datePiece = el.getAttribute('role') === 'spinbutton' && !drawn(el) && el.parentElement
+        && el.parentElement.querySelectorAll('input').length === 1 && visible(el.parentElement);
+      if (!datePiece && !visible(el)) {
         if (handledNative.has(el) || tag !== 'SELECT' || el.options.length < 2) continue;
         let box = el.parentElement, shownBox = null;
         for (let i = 0; i < 3 && box; i++, box = box.parentElement) {
@@ -809,6 +875,8 @@
         continue;
       }
       const d = decide(desc);
+      // A job you still have has no end date: nothing to fill, nothing to report.
+      if (d.reason && d.key === 'expEnd' && R.valueFor(P, 'expCurrent', d.idx) === 'Yes') continue;
       if (d.reason) { add(el, 'text', rawLabel || el.name, 'none', d.reason); continue; }
       let cands = [d.value];
       if (d.key === 'phone') cands = R.phoneCandidates(d.value, codeField(el));
@@ -904,8 +972,9 @@
           mouseClick(btn);
           added++;
           host.setAttribute('data-fillup-added-' + sec, String(prior + i + 1));
-          await sleep(700);
-          btn = addButton(sec);   // Workday swaps "Add" for "Add Another"
+          // Workday draws the new entry, then swaps "Add" for "Add Another".
+          btn = null;
+          for (let w = 0; w < 20 && !btn; w++) { await sleep(150); btn = addButton(sec); }
         }
         continue;
       }

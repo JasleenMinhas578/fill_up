@@ -90,6 +90,7 @@
       { key: 'eduEnd', re: /\bend\b|^to$|to date|graduat|complet/ },
     ],
     experience: [
+      { key: 'expCurrent', re: /currently work|current(ly)? (employed|job|position|role)|i work here|still work|present job/ },
       { key: 'expDescription', re: /description|responsibilit|duties|summary|achievement/ },
       { key: 'expTitle', re: /title|position|\brole\b/ },
       { key: 'expCompany', re: /company|employer|organi[sz]ation/ },
@@ -100,7 +101,7 @@
   };
 
   const LIST_KEYS = new Set(['eduSchool', 'eduDegree', 'eduField', 'eduGpa', 'eduStart', 'eduEnd',
-    'expCompany', 'expTitle', 'expLocation', 'expStart', 'expEnd', 'expDescription']);
+    'expCompany', 'expTitle', 'expLocation', 'expStart', 'expEnd', 'expDescription', 'expCurrent']);
   const DATE_KEYS = new Set(['eduStart', 'eduEnd', 'expStart', 'expEnd', 'startDate', 'dateOfBirth']);
   // Answers with legal weight, and joined lists, are always put in the "Check" list.
   const CHECK_KEYS = new Set(['workAuth', 'sponsorship', 'over18', 'relocate', 'previousEmployee',
@@ -119,7 +120,7 @@
     eduSchool: 'school', eduDegree: 'degree', eduField: 'field of study', eduGpa: 'GPA',
     eduStart: 'education start date', eduEnd: 'education end date',
     expCompany: 'company', expTitle: 'job title', expLocation: 'job location',
-    expStart: 'job start date', expEnd: 'job end date', expDescription: 'job description',
+    expStart: 'job start date', expEnd: 'job end date', expDescription: 'job description', expCurrent: 'current job',
   };
 
   function fits(rule, text, isLabel) {
@@ -153,6 +154,8 @@
     if (key === 'fullName') return [p.firstName, p.lastName].filter(Boolean).join(' ');
     if (key in EDU) return ((P.education || [])[idx || 0] || {})[EDU[key]] || '';
     if (key in EXP) return ((P.experience || [])[idx || 0] || {})[EXP[key]] || '';
+    // "I currently work here": yes for a saved job with no end date.
+    if (key === 'expCurrent') { const j = (P.experience || [])[idx || 0]; return j && j.title && !j.end ? 'Yes' : ''; }
     if (key === 'skills') return (P.skills || []).join(', ');
     if (key in p) return p[key] || '';
     if (P.links && key in P.links) return P.links[key] || '';

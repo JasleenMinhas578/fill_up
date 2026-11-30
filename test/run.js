@@ -343,6 +343,43 @@ let dbg = null;
   eq(await page.$eval('[id="workExperience-1--startDate-dateSectionMonth-input"]', (e) => e.dataset.typed), '01', 'month typed key by key');
   eq(await page.$eval('[id="workExperience-1--startDate-dateSectionYear-input"]', (e) => e.dataset.typed), '2025', 'year typed key by key, from the same job');
   eq(await page.$eval('[id="workExperience-2--startDate-dateSectionYear-input"]', (e) => e.dataset.typed), '2024', "job 2's year");
+  // What TD's live Workday page does, checked there: a search with exactly one match is picked
+  // on Enter (the list closes and a chip appears); an empty list shows a "No Items." row; the
+  // month and year boxes are near-zero inputs inside the drawn "MM" / "YYYY" pieces; the real
+  // "I currently work here" checkbox is invisible (opacity 0); a long list scrolls, so "Masters"
+  // is out of its view
+  await page.setContent(`<div><h3 id="wh">Work Experience</h3></div><div role="group" aria-labelledby="wh">
+      <label for="cw">I currently work here</label><div style="position:relative;width:24px;height:24px;border:1px solid #333"><input type="checkbox" id="cw" style="position:absolute;inset:0;opacity:0;margin:0"></div>
+      <div id="sd"><div id="workExperience-1--startDate-dateSectionMonth" tabindex="-1" style="display:inline-block;padding:4px">MM<input id="workExperience-1--startDate-dateSectionMonth-input" role="spinbutton" aria-label="Month" style="width:0.1px;height:0.2px;border:0;padding:0"></div>
+        <div id="workExperience-1--startDate-dateSectionYear" tabindex="-1" style="display:inline-block;padding:4px">YYYY<input id="workExperience-1--startDate-dateSectionYear-input" role="spinbutton" aria-label="Year" style="width:0.1px;height:0.2px;border:0;padding:0"></div></div>
+      <div id="ed"><div id="workExperience-1--endDate-dateSectionMonth" tabindex="-1" style="display:inline-block;padding:4px">MM<input id="workExperience-1--endDate-dateSectionMonth-input" role="spinbutton" aria-label="Month" style="width:0.1px;height:0.2px;border:0;padding:0"></div></div></div>
+    <div><h3 id="eh">Education</h3></div><div role="group" aria-labelledby="eh">
+      <label for="sc">School or University</label><div data-automation-id="multiselectInputContainer"><ul data-automation-id="selectedItemList" role="listbox" id="scc"></ul>
+        <input id="sc" data-uxi-widget-type="selectinput" placeholder="Search"><span data-automation-id="promptIcon">☰</span></div>
+      <div><label id="dgl">Degree</label><button type="button" id="dg" aria-haspopup="listbox" aria-label="Degree Select One Required">Select One</button></div></div>
+    <div id="dgx" role="listbox" hidden style="height:64px;overflow:auto"></div>
+    <div id="scpop" data-automation-id="activeListContainer" role="listbox" hidden></div>
+    <script>
+      sc.addEventListener('click', () => { scpop.innerHTML = '<div role="option">No Items.</div>'; scpop.hidden = false; });
+      let typed = ''; sc.addEventListener('keydown', (e) => { if (e.key.length === 1) typed += e.key;
+        if (e.key === 'Enter') { const q = typed.toLowerCase(); typed = ''; setTimeout(() => {
+          if (q === 'chandigarh university') { scc.innerHTML = '<li><div role="option" data-automation-id="selectedItem" aria-label="Chandigarh University">Chandigarh University</div></li>'; scpop.hidden = true; sc.value = ''; }
+        }, 400); } });
+      dg.addEventListener('click', () => { dg.setAttribute('aria-controls', 'dgx'); dgx.innerHTML = ['Select One', 'Bachelors', 'Masters', 'Doctorate'].map((t) => '<div role="option" style="height:32px">' + t + '</div>').join(''); dgx.hidden = false; });
+      dgx.addEventListener('click', (e) => { const o = e.target.closest('[role=option]'); if (o) { dg.textContent = o.textContent; dgx.hidden = true; } });
+      document.addEventListener('keydown', (e) => { const t = e.target; if (t.getAttribute && t.getAttribute('role') === 'spinbutton' && /^[0-9]$/.test(e.key)) t.dataset.typed = (t.dataset.typed || '') + e.key; }, true);
+    </script>`);
+  const live = JSON.parse(JSON.stringify(wd));
+  live.experience = [{ title: 'Lead', company: 'GNOSIS', start: '2026-09', end: '' }];
+  live.education = [{ school: 'Chandigarh University', degree: 'Bachelor of Engineering' }];
+  const liveRep = await page.evaluate(async (d) => window.__fillup.run(d), { profile: live, resume });
+  eq(await page.$eval('#cw', (e) => e.checked), true, 'I currently work here ticked for a job with no end date');
+  eq(await page.$eval('[id="workExperience-1--startDate-dateSectionMonth-input"]', (e) => e.dataset.typed), '09', 'tiny month box typed');
+  eq(await page.$eval('[id="workExperience-1--startDate-dateSectionYear-input"]', (e) => e.dataset.typed), '2026', 'tiny year box typed');
+  ok(!liveRep.items.some((i) => /end date/.test(i.detail)), 'a current job has no end date to report');
+  eq(await page.$$eval('#scc [data-automation-id=selectedItem]', (c) => c.map((x) => x.getAttribute('aria-label'))), ['Chandigarh University'], 'a school Workday picked on Enter');
+  eq(liveRep.items.find((i) => /School/.test(i.label)).status, 'filled');
+  eq(await page.textContent('#dg'), 'Bachelors', 'a choice scrolled out of the list view');
   // schools: "Memorial University of Newfoundland" is never "Florida Memorial University"
   const org = (v, o) => { const m = R.matchAnswer(v, o, 'eduSchool'); return m && o[m.index]; };
   eq([org('Memorial University of Newfoundland', ['Florida Memorial University', 'Memorial University of Newfoundland']),
