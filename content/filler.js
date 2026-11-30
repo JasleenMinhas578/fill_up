@@ -379,7 +379,8 @@
   // Choices on screen now. A list that does not say which dropdown it belongs to
   // counts only if it appeared after the dropdown was used.
   // Workday's chips are role="option" too, inside the box's list of picked items: never choices.
-  const choices = () => deepAll(OPTION).filter((o) => !o.closest('[data-automation-id="selectedItemList"]'));
+  // An empty Workday list shows a "No Items." row marked as an option: not a choice either.
+  const choices = () => deepAll(OPTION).filter((o) => !o.closest('[data-automation-id="selectedItemList"]') && !/^no (items|results|matches)\b/i.test(clean(o.textContent)));
   const shownOptions = () => new Set(choices().filter(visible));
 
   // The list el opened (by a click, or by typing into a search box): click the
@@ -454,15 +455,25 @@
     };
     // Type a search and press Enter. Workday asks its server, so wait until the
     // list changes (up to 5 s), or until it says there's nothing.
+    // When the search finds exactly one match, Workday picks it on Enter and closes the
+    // list: a new chip is the answer then.
     const search = async (q) => {
       const was = current().map((o) => clean(o.textContent)).join('|');
+      const chipsBefore = chipsOf(el);
       typeInto(el, q);
       let opts = [];
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 48; i++) {
         await sleep(125);
+        const chips = chipsOf(el);
+        if (chips.length > chipsBefore.length) {
+          const t = chips.find((c) => !chipsBefore.includes(c)) || chips[chips.length - 1];
+          const mo = R.matchAnswer(value, [t], key);
+          return { opts: [], texts: [], mo: null, chip: t, sure: !!(mo && mo.sure) };
+        }
         opts = current();
         if (opts.length && opts.map((o) => clean(o.textContent)).join('|') !== was) break;
-        if (noItems()) { opts = []; break; }
+        // The list says it found nothing (the empty list opened by the click says so too, so wait a moment first).
+        if (i >= 12 && noItems()) { opts = []; break; }
       }
       return read(opts);
     };
@@ -497,8 +508,16 @@
     // its first real word ("Heterosexual / straight" → "Heterosexual").
     const word = (clean(value).match(/[\p{L}\p{N}][\p{L}\p{N}'-]{2,}/u) || [clean(value)])[0];
     let found = { opts: [], texts: [], mo: null };
-    if (clean(value).length <= 50 && clean(value) !== word) found = await search(clean(value));
-    if (!found.mo) found = await search(word);
+    const picked = async (f) => { await closeLists(); return { ok: true, text: f.chip, sure: f.sure, confirmed: true }; };
+    if (clean(value).length <= 50 && clean(value) !== word) {
+      found = await search(clean(value));
+      if (found.chip) return picked(found);
+    }
+    if (!found.mo) {
+      if (!current().length) safeClick(el);   // the list closed: open it again before the next search
+      found = await search(word);
+      if (found.chip) return picked(found);
+    }
     if (found.mo) return finish(found.opts[found.mo.index], found.texts[found.mo.index], found.mo.sure);
     if (first.mo) {
       // The search didn't help: go back to the first page and take its looser match.
@@ -764,7 +783,11 @@
       // widget was found for it, set the hidden list itself and ask for a check.
       let hiddenList = false;
       if (drawn(el) && covered(el)) { add(el, 'hint', rawLabel || el.name, 'none', HIDDEN); continue; }
-      if (!visible(el)) {
+      // Workday's month and year boxes are near-zero inputs inside the visible "MM" and
+      // "YYYY" pieces a person clicks: the piece holding only this box counts as the box.
+      const datePiece = el.getAttribute('role') === 'spinbutton' && !drawn(el) && el.parentElement
+        && el.parentElement.querySelectorAll('input').length === 1 && visible(el.parentElement);
+      if (!datePiece && !visible(el)) {
         if (handledNative.has(el) || tag !== 'SELECT' || el.options.length < 2) continue;
         let box = el.parentElement, shownBox = null;
         for (let i = 0; i < 3 && box; i++, box = box.parentElement) {
@@ -909,8 +932,9 @@
           mouseClick(btn);
           added++;
           host.setAttribute('data-fillup-added-' + sec, String(prior + i + 1));
-          await sleep(700);
-          btn = addButton(sec);   // Workday swaps "Add" for "Add Another"
+          // Workday draws the new entry, then swaps "Add" for "Add Another".
+          btn = null;
+          for (let w = 0; w < 20 && !btn; w++) { await sleep(150); btn = addButton(sec); }
         }
         continue;
       }
