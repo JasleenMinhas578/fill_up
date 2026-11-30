@@ -293,12 +293,20 @@
   // Some widget libraries (react-select, MUI) open on mousedown, not click.
   // Only safeClick and addEntry call this, after their own checks.
   function mouseClick(el) {
-    const r = el.getBoundingClientRect();
-    const x = r.left + Math.min(r.width / 2, 24), y = r.top + r.height / 2;
+    // Off-screen, nothing can be hit-tested: bring it into view first (only as far as needed).
+    try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* detached */ }
+    let r = el.getBoundingClientRect();
+    let x = r.left + Math.min(r.width / 2, 24), y = r.top + r.height / 2;
     let target = el;
     const root = el.getRootNode();
     const hit = (root.elementFromPoint ? root : document).elementFromPoint(x, y);
     if (hit && hit !== el && el.contains(hit)) target = hit;
+    else if (el.matches(OPTION)) {
+      // The element holding the option's text, where a mouse would land.
+      const text = clean(el.textContent);
+      for (let k = [...el.children].find((c) => clean(c.textContent) === text); k; k = [...k.children].find((c) => clean(c.textContent) === text)) target = k;
+      r = target.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2;
+    }
     const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 1, detail: 1, clientX: x, clientY: y };
     const up = Object.assign({}, at, { buttons: 0 });
     const pt = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
@@ -321,7 +329,7 @@
     });
   }
   // Type like a person, one key at a time: Workday's search boxes ignore a value set all at once.
-  function typeInto(el, text) {
+  function typeInto(el, text, noEnter) {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     const key = (type, k) => el.dispatchEvent(new KeyboardEvent(type, { key: k, code: k.length === 1 ? 'Key' + k.toUpperCase() : k,
       keyCode: k === 'Enter' ? 13 : k.toUpperCase().charCodeAt(0), which: k === 'Enter' ? 13 : k.toUpperCase().charCodeAt(0), bubbles: true, cancelable: true, composed: true }));
@@ -335,7 +343,8 @@
       el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: ch }));
       key('keyup', ch);
     }
-    key('keydown', 'Enter'); key('keyup', 'Enter');
+    if (!noEnter) { key('keydown', 'Enter'); key('keyup', 'Enter'); }
+    else fire(el);
   }
 
   function pickRadio(radio) {
@@ -481,9 +490,12 @@
     else first = await open();
     if (!first) return { why: 'Could not use this field: choose it yourself' };
     if (first.mo && first.mo.sure) return finish(first.opts[first.mo.index], first.texts[first.mo.index], true);
-    // Search with the answer's first real word ("Heterosexual / straight" → "Heterosexual").
+    // Search for the whole answer first ("Memorial University of Newfoundland"), then
+    // its first real word ("Heterosexual / straight" → "Heterosexual").
     const word = (clean(value).match(/[\p{L}\p{N}][\p{L}\p{N}'-]{2,}/u) || [clean(value)])[0];
-    const found = await search(word);
+    let found = { opts: [], texts: [], mo: null };
+    if (clean(value).length <= 50 && clean(value) !== word) found = await search(clean(value));
+    if (!found.mo) found = await search(word);
     if (found.mo) return finish(found.opts[found.mo.index], found.texts[found.mo.index], found.mo.sure);
     if (first.mo) {
       // The search didn't help: go back to the first page and take its looser match.
@@ -526,10 +538,20 @@
   // data.again: a second pass after Fillup pressed "Add" for more jobs or schools.
   // It fills only the fields that appeared (data.seen holds every field of the first
   // pass) and carries on the job and school numbering (data.counters).
-  async function run(data) {
+  // One fill at a time: a second call while one runs (the background retrying after a
+  // frame error) gets the running fill's report instead of starting another.
+  function run(data) {
+    if (data.again) return fill(data);
+    if (st.running) return st.running;
+    st.running = fill(data).finally(() => { st.running = null; });
+    return st.running;
+  }
+
+  async function fill(data) {
     if (!data.again) { clearMarks(); st.undo = []; st.fields = new Map(); }
     const P = data.profile;
     const counters = Object.assign({}, data.counters || {});
+    const pieces = new Map();   // date boxes: group → { key, idx }
     const items = [];
     let already = 0;
     const seenGroups = new Set();
@@ -574,26 +596,38 @@
     }
     function decideInner(desc) {
       const cx = R.matchCustom(desc.rawLabel, P.custom);
-      if (cx && cx.exact) return { value: cx.a, sure: true };
+      // A job or school detail comes from that entry in the profile, never from a saved
+      // answer: "Role Description" answered once on one form must not land in every job.
+      const early = R.matchKey(desc);
+      const listed = early && !early.ambiguous && R.LIST_KEYS.has(early.key);
+      if (cx && cx.exact && !listed) return { value: cx.a, sure: true };
       const link = R.matchExtraLink(desc, P.extraLinks);
       if (link) return { value: link, sure: true, cat: 'Links' };
       const m = R.matchKey(desc);
       if (m && m.ambiguous) return { reason: 'Two questions in one: answer it yourself' };
       if (m) {
         let idx = 0;
-        if (R.LIST_KEYS.has(m.key) && !m.first) { idx = counters[m.key] || 0; counters[m.key] = idx + 1; }
+        if (R.LIST_KEYS.has(m.key) && !m.first) {
+          const g = desc.group && pieces.get(desc.group);
+          if (g && g.key === m.key) idx = g.idx;
+          else { idx = counters[m.key] || 0; counters[m.key] = idx + 1; if (desc.group) pieces.set(desc.group, { key: m.key, idx }); }
+        }
         const v = R.valueFor(P, m.key, idx);
         if (!v) return { reason: 'Not in your profile: ' + R.friendly(m.key), key: m.key, idx };
         return { value: v, key: m.key, idx, sure: !R.CHECK_KEYS.has(m.key) };
       }
-      if (cx) return { value: cx.a, sure: false };
+      if (cx && !listed) return { value: cx.a, sure: false };
       return desc.rawLabel ? { reason: 'Fillup does not know this question yet', unknown: true } : { reason: 'No label found for this field' };
     }
 
     function describe(el, rawLabel) {
       const attr = R.norm([el.name, el.id, el.getAttribute('placeholder'), el.getAttribute('data-automation-id')].filter(Boolean).join(' '));
       const ac = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/).filter(Boolean);
-      return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section: sectionOf(el) };
+      // A date split into boxes (Workday's month and year): every box of one date
+      // belongs to the same job or school, so they share one entry number.
+      const piece = /\b(month|year|day|mm|yyyy|dd)\b/.test(R.norm(rawLabel) + ' ' + attr);
+      const group = piece ? ((el.id || '').replace(/[-_]*(date)?[-_]*section[-_]*(month|year|day).*$/i, '').replace(/[-_]*(month|year|day)[-_]*(input)?$/i, '') || el.parentElement) : null;
+      return { rawLabel, label: R.norm(rawLabel), attr, ac, type: (el.type || '').toLowerCase(), section: sectionOf(el), group };
     }
 
     for (const el of fields) {
@@ -782,7 +816,9 @@
       const value = cands[0];
       st.undo.push({ kind: 'value', el, prev: el.value });
       const before = el.getAttribute('role') === 'combobox' ? shownOptions() : null;
-      setValue(el, value);
+      // Date pieces (Workday's month and year boxes) only take typed keys.
+      if (el.getAttribute('role') === 'spinbutton') typeInto(el, value, true);
+      else setValue(el, value);
       const searchBox = el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-autocomplete') || el.hasAttribute('list');
       // A search box that lists matches as you type: pick the matching one.
       const pick = el.getAttribute('role') === 'combobox' ? await chooseOption(el, value, d.key, before) : {};
@@ -795,21 +831,24 @@
     }
 
     for (const p of pending) {
+      try { await pickPending(p); } catch (e) { add(p.el, p.prompt ? 'prompt' : 'custom', p.lab, 'none', 'Could not use this field: choose it yourself'); }
+    }
+    async function pickPending(p) {
       if (p.many) {
         const added = [];
         for (const skill of p.many) {
           const res = await pickPrompt(p.el, skill, 'skills', true);
           if (res.ok && res.confirmed) added.push(res.text);
         }
-        if (!added.length) { add(p.el, 'prompt', p.lab, 'none', 'None of your skills were in its list: add them yourself'); continue; }
+        if (!added.length) { add(p.el, 'prompt', p.lab, 'none', 'None of your skills were in its list: add them yourself'); return; }
         mark(promptBox(p.el), 'check');
         stamp(p.el, 'check');
         add(p.el, 'prompt', p.lab, 'check', `Added ${added.length} of ${p.many.length} skills: ${added.join(', ')}`, { cat: p.cat });
-        continue;
+        return;
       }
       const kind = p.prompt ? 'prompt' : 'custom';
       const res = p.prompt ? await pickPrompt(p.el, p.d.value, p.d.key) : await pickFromList(p.el, p.d.value, p.d.key);
-      if (!res.ok) { add(p.el, kind, p.lab, 'none', res.why); continue; }
+      if (!res.ok) { add(p.el, kind, p.lab, 'none', res.why); return; }
       const status = p.d.sure && res.sure && res.confirmed ? 'filled' : 'check';
       mark(p.prompt ? promptBox(p.el) : p.el, status);
       stamp(p.el, status);
@@ -856,10 +895,15 @@
       let btn = addButton(sec);
       if (!btn) continue;
       const name = cut(clean(btn.textContent || btn.getAttribute('aria-label') || 'Add'), 30);
-      if (!data.again) {
-        for (let i = 0; i < Math.min(left, 5) && btn; i++) {
+      // Entries Fillup itself added on this page and that are still unfilled count as used,
+      // so a second click never adds them again.
+      const prior = Number(btn.closest('[role="group"],section,form,body').getAttribute('data-fillup-added-' + sec) || 0);
+      if (!data.again && prior < left) {
+        const host = btn.closest('[role="group"],section,form,body');
+        for (let i = 0; i < Math.min(left - prior, 5) && btn; i++) {
           mouseClick(btn);
           added++;
+          host.setAttribute('data-fillup-added-' + sec, String(prior + i + 1));
           await sleep(700);
           btn = addButton(sec);   // Workday swaps "Add" for "Add Another"
         }
@@ -870,12 +914,16 @@
     }
     if (added) {
       await sleep(500);
-      const next = await run(Object.assign({}, data, { again: true, seen: new Set(fields), counters }));
-      return { items: items.concat(next.items), already: already + next.already, frame: '', addedEntries: added };
+      const next = await fill(Object.assign({}, data, { again: true, seen: new Set(fields), counters }));
+      const out = { items: items.concat(next.items), already: already + next.already, frame: '', addedEntries: added };
+      st.last = { id: data.runId, out };
+      return out;
     }
 
     // Nothing here: the form may sit in a frame from another site, which Fillup can't reach.
-    return { items, already, frame: items.length || already ? '' : formFrame() };
+    const out = { items, already, frame: items.length || already ? '' : formFrame() };
+    if (!data.again) st.last = { id: data.runId, out };
+    return out;
   }
 
   // The largest visible frame from another site, so the panel can link to it.
@@ -1016,5 +1064,8 @@
     return rows.join('\n');
   }
 
-  globalThis.__fillup = { run, undo, jump, confirm, fillOne, collectTyped, describePage };
+  // The report of the fill with this id, if it ran here (see background.js).
+  function lastReport(id) { return id && st.last && st.last.id === id ? st.last.out : null; }
+
+  globalThis.__fillup = { lastReport, run, undo, jump, confirm, fillOne, collectTyped, describePage };
 })();

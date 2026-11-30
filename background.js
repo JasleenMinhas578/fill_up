@@ -88,7 +88,7 @@ async function fill(where) {
   if (profile.defaultResumeId) {
     try { resume = await Vault.getResume(profile.defaultResumeId); } catch (e) { resume = null; }
   }
-  const data = { profile, resume };
+  const data = { profile, resume, runId: crypto.randomUUID() };
   const files = ['content/rules.js', 'content/filler.js'];
 
   let frames;
@@ -97,8 +97,15 @@ async function fill(where) {
     frames = await pageCall(where, 'all', 'run', [data]);
   } catch (e) {
     try {
-      await loadScripts(where, 0, files);
-      frames = await pageCall(where, 0, 'run', [data]);
+      // A frame Fillup can't reach makes the all-frames call fail even when the page
+      // itself was filled. Take that fill's report rather than filling a second time,
+      // which would press "Add" again and repeat every search.
+      const done = await pageCall(where, 0, 'lastReport', [data.runId]).catch(() => null);
+      if (done && done[0] && done[0].result) frames = done;
+      else {
+        await loadScripts(where, 0, files);
+        frames = await pageCall(where, 0, 'run', [data]);
+      }
     } catch (e2) {
       // Browser pages (chrome://, the Web Store) can't be filled: open the profile
       // instead, so the click still leads somewhere.
@@ -159,7 +166,9 @@ const panelSay = (where, text) => pageCall(where, 0, 'panel.say', [text]).catch(
 // which names the saved detail that answers each one. Its answers are always
 // put in "to check". Skipped quietly unless the model is already downloaded.
 async function aiPass(where, report, profile) {
-  const unknown = report.items.filter((i) => i.status === 'none' && i.unknown).slice(0, 20);
+  // Long answer boxes (descriptions, essays) are for drafts the person asks for, not
+  // for a short saved answer such as "Yes".
+  const unknown = report.items.filter((i) => i.status === 'none' && i.unknown && !i.long).slice(0, 20);
   if (!unknown.length || !(await aiReady())) return;
   const choices = FillupRules.aiChoices(profile);
   if (!choices.length) return;

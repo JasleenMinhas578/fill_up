@@ -354,8 +354,26 @@
     return null;
   }
 
+  // Schools and employers: every word of one name must be in the other. "Florida
+  // Memorial University" is not "Memorial University of Newfoundland".
+  function matchOrg(value, options) {
+    const v = norm(value);
+    if (!v) return null;
+    const opts = options.map(norm);
+    const exact = opts.indexOf(v);
+    if (exact >= 0) return { index: exact, sure: true };
+    const vt = new Set(tokens(v));
+    const words = (o) => tokens(o.replace(/\b(canada|usa|united states|india|campus)\b/g, ' '));
+    const covers = opts.map((o, i) => (o && tokens(o).length && [...vt].every((t) => tokens(o).includes(t)) ? i : -1)).filter((i) => i >= 0);
+    if (covers.length) return { index: covers.sort((x, y) => opts[x].length - opts[y].length)[0], sure: covers.length === 1 };
+    const inside = opts.map((o, i) => { const w = words(o); return w.length >= 2 && w.every((t) => vt.has(t)) ? i : -1; }).filter((i) => i >= 0);
+    if (inside.length) return { index: inside.sort((x, y) => opts[y].length - opts[x].length)[0], sure: false };
+    return null;
+  }
+
   function matchAnswer(value, options, key) {
     if (key === 'skills') return matchSkill(value, options);
+    if (key === 'eduSchool' || key === 'expCompany') return matchOrg(value, options);
     if (key === 'race') {
       const v = norm(value);
       const exact = options.map(norm).indexOf(v);
