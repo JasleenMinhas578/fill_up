@@ -319,6 +319,14 @@
     target.dispatchEvent(new MouseEvent('click', up));
   }
 
+  // An open pop-up list (Workday's stay open until you click elsewhere) covers the fields
+  // below it: close it with a click on an empty spot of the page.
+  function closeOpenLists() {
+    if (!choices().some(visible) && !deepAll('[data-automation-id="activeListContainer"]').some(drawn)) return;
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, clientX: 1, clientY: 1 };
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) document.body.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, at));
+  }
+
   // A section's own "Add" / "Add another" button for jobs or schools (never a link,
   // and never a button that would send a form).
   function addButton(sec) {
@@ -582,6 +590,7 @@
     const pending = [];   // custom dropdowns to open after the first pass
     const retry = [];     // fields with other layouts to try if the form rejects the first
     const watch = [];     // everything typed in, to check for form errors afterwards
+    closeOpenLists();
     const fields = collect(document, []);
     // Another field asks for the country code, so the phone number goes in without it.
     const codeField = (phone) => !/\binclud/i.test(labelFor(phone)) && fields.some((n) =>
@@ -688,6 +697,27 @@
         if (d.reason) { add(el, 'custom', lab, 'none', d.reason); continue; }
         pending.push({ el, lab, d, cat });
         continue;
+      }
+      // The one checkbox Fillup ticks: a job entry's "I currently work here", for a saved
+      // job with no end date. It is ticked only, never unticked.
+      if (type === 'checkbox' && !el.disabled && visible(el) && !el.checked) {
+        const lab = labelFor(el);
+        const desc = describe(el, lab);
+        const m = desc.section === 'experience' ? R.matchKey(desc) : null;
+        if (m && m.key === 'expCurrent') {
+          const d = decide(desc);
+          if (d.value === 'Yes') {
+            mouseClick(el.labels && el.labels[0] && visible(el.labels[0]) ? el.labels[0] : el);
+            await sleep(300);
+            if (el.checked) {
+              st.undo.push({ kind: 'radio', el });
+              stamp(el, 'filled');
+              mark(el.closest('label') || el.parentElement || el, 'filled');
+              add(el, 'text', lab, 'filled', 'Ticked: you still work here');
+            }
+          }
+          continue;
+        }
       }
       if (tag === 'INPUT' && SKIP_TYPES.has(type)) continue;
       if (el.disabled || el.readOnly) continue;
